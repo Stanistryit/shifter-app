@@ -1278,19 +1278,17 @@ function classifyProductForTelegram(title) {
         return { category: 'Міні-блоки', isMiniBlock: true, subBrand, packNum };
     }
 
+    if (/^[\s"«']*(СИСТЕМА|КОМПЛЕКТ)\b/i.test(s)) {
+        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0 };
+    }
+
     if (u.includes('TEREA') || u.includes('ТЕРЕА')) return { category: 'TEREA', isMiniBlock: false, subBrand: null, packNum: 0 };
     if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) return { category: 'DELIA', isMiniBlock: false, subBrand: null, packNum: 0 };
     if (u.includes('LEVIA') || u.includes('ЛЕВІЯ') || u.includes('ЛЕВИЯ')) return { category: 'LEVIA', isMiniBlock: false, subBrand: null, packNum: 0 };
     if (u.includes('BLENDS') || u.includes('БЛЕНДС')) return { category: 'BLENDS', isMiniBlock: false, subBrand: null, packNum: 0 };
     if (u.includes('ZYN') || u.includes('ЗІН') || u.includes('ЗИН')) return { category: 'ZYN', isMiniBlock: false, subBrand: null, packNum: 0 };
     if (u.includes('VEEV')) return { category: 'VEEV', isMiniBlock: false, subBrand: null, packNum: 0 };
-    if (u.includes('HEETS') || u.includes('FIIT')) return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0 };
-
-    const isAccessory = /ЧОХОЛ|ПАНЕЛЬ|ДВЕРЦЯТ|КІЛЬЦ|КОВПАЧ|КАБЕЛЬ|ЗАРЯДН|АДАПТЕР|КОНТЕЙНЕР|ПОПІЛЬНИЧ|ЧИСТК|ПАЛИЧК|СЕРВЕТК|СУМК|ФУТЛЯР|РЕМІНЕЦ|ОБКЛАДИНК|ТРЕЙ|ПІДСТАВК/i.test(u);
-    if (!isAccessory && (u.includes('IQOS') || u.includes('ILUMA') || u.includes('LIL ') || u.includes('LIL SOLID') || u.includes('BONDS BY IQOS') || u.includes('ПРИСТРІЙ') || u.includes('ДЕВАЙС'))) {
-        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0 };
-    }
-    if (u.includes('BONDS')) return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('HEETS') || u.includes('FIIT') || u.includes('BONDS')) return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0 };
 
     return { category: 'Аксесуари / Інше', isMiniBlock: false, subBrand: null, packNum: 0 };
 }

@@ -5792,7 +5792,9 @@ function getSelectedTransferItemsForExport() {
 }
 
 function detectClientProductGroup(title) {
-    const u = String(title || '').toUpperCase();
+    const s = String(title || '').trim();
+    const u = s.toUpperCase();
+    if (/^[\s"«']*(СИСТЕМА|КОМПЛЕКТ)\b/i.test(s)) return 'Девайси';
     if (u.includes('TEREA')) return 'TEREA';
     if (u.includes('DELIA')) return 'DELIA';
     if (u.includes('LEVIA')) return 'LEVIA';
@@ -5801,8 +5803,7 @@ function detectClientProductGroup(title) {
     if (u.includes('BONDS')) return 'BONDS';
     if (u.includes('HEETS') || u.includes('FIIT')) return 'HEETS / FIIT';
     if (u.includes('VEEV')) return 'VEEV';
-    if (u.includes('IQOS') || u.includes('ILUMA') || u.includes('LIL ')) return 'Девайси';
-    return 'Інше';
+    return 'Аксесуари / Інше';
 }
 
 function cleanClientProductTitle(title, groupName, color) {
@@ -6019,7 +6020,12 @@ function classifyRecountProduct(title) {
         };
     }
 
-    // 2. Звичайні стіки та нікотинові подушечки за брендом
+    // 2. Девайси: назва починається з «Система» або «Комплект»
+    if (/^[\s"«']*(СИСТЕМА|КОМПЛЕКТ)\b/i.test(s)) {
+        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+
+    // 3. Звичайні стіки, поди та нікотинові подушечки за брендом
     if (u.includes('TEREA') || u.includes('ТЕРЕА')) {
         return { category: 'TEREA', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
     }
@@ -6038,25 +6044,7 @@ function classifyRecountProduct(title) {
     if (u.includes('VEEV')) {
         return { category: 'VEEV', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
     }
-    if (u.includes('HEETS') || u.includes('FIIT')) {
-        return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
-    }
-
-    // 3. Відрізняємо аксесуари від девайсів
-    const isAccessory = /ЧОХОЛ|ПАНЕЛЬ|ДВЕРЦЯТ|КІЛЬЦ|КОВПАЧ|КАБЕЛЬ|ЗАРЯДН|АДАПТЕР|КОНТЕЙНЕР|ПОПІЛЬНИЧ|ЧИСТК|ПАЛИЧК|СЕРВЕТК|СУМК|ФУТЛЯР|РЕМІНЕЦ|ОБКЛАДИНК|ТРЕЙ|ПІДСТАВК/i.test(u);
-    if (!isAccessory && (
-        u.includes('IQOS') ||
-        u.includes('ILUMA') ||
-        u.includes('LIL ') ||
-        u.includes('LIL SOLID') ||
-        u.includes('BONDS BY IQOS') ||
-        u.includes('ПРИСТРІЙ') ||
-        u.includes('ДЕВАЙС')
-    )) {
-        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
-    }
-
-    if (u.includes('BONDS')) {
+    if (u.includes('HEETS') || u.includes('FIIT') || u.includes('BONDS')) {
         return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
     }
 
