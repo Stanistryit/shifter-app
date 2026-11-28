@@ -375,6 +375,7 @@ export async function loadTerminalData(storeId, storeCode, isSilent = false) {
             terminalState.employees = res.employees || [];
             terminalState.checklistsProgress = res.checklistsProgress || { morning: {}, evening: {} };
             terminalState.latestCashToday = res.latestCashToday || null;
+            terminalState.lastCashCount = res.lastCashCount || res.latestCashToday || null;
             terminalState.latestStockToday = res.latestStockToday || null;
             terminalState.previousStockCount = res.previousStockCount || null;
 
@@ -407,7 +408,7 @@ export async function loadTerminalData(storeId, storeCode, isSilent = false) {
             renderChecklists(res.store);
             renderStockTodayStatus(res.latestStockToday);
             renderPreviousStockCount(terminalState.previousStockCount);
-            renderCashTodayStatus(res.latestCashToday);
+            renderCashTodayStatus(terminalState.lastCashCount);
             loadAlarmStatus(res.store._id);
             populateAuthorSelects(res.employees);
 
@@ -2673,13 +2674,42 @@ window.copyPreviousStockToInput = function () {
     showToast("Шаблон минулого перерахунку підставлено! Оновіть цифри 📋", "success");
 };
 
-// Відображення сьогоднішнього статусу каси
+// Відображення сьогоднішнього / останнього статусу каси (разом із розбіжністю, якщо вона була)
 function renderCashTodayStatus(item) {
     const el = document.getElementById('termCashTodayStatus');
     if (!el) return;
     if (item && item.time) {
         const typeName = item.type === 'encashment' ? 'Інкасація' : 'Каса';
-        el.innerHTML = `<span>✅ Сьогодні: <b>${typeName} о ${item.time}</b> (${item.countedBy})</span><span class="font-bold text-blue-600 dark:text-blue-400">${item.totalCounted.toLocaleString('uk-UA')} грн</span>`;
+        const diff = Number(item.difference || 0);
+        const hasDiscrepancy = diff !== 0;
+        const isToday = item.isToday !== false;
+        const whenPrefix = isToday ? 'Сьогодні' : `Останній (${item.date || 'раніше'})`;
+        const statusIcon = hasDiscrepancy ? (diff < 0 ? '❗️' : '⚠️') : '✅';
+
+        let diffBadgeHtml = '';
+        if (hasDiscrepancy) {
+            const sign = diff > 0 ? `+${diff.toLocaleString('uk-UA')}` : diff.toLocaleString('uk-UA');
+            const diffBadgeStyle = diff < 0
+                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+                : 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700';
+            diffBadgeHtml = `<span class="px-1.5 py-0.5 rounded-md border font-mono font-black text-[10px] ${diffBadgeStyle}" title="Розбіжність останнього перерахунку">${sign} грн</span>`;
+        }
+
+        if (hasDiscrepancy) {
+            el.className = diff < 0
+                ? "text-[10px] p-2 rounded-xl bg-rose-50/85 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 font-medium mb-2 flex items-center justify-between gap-2 flex-wrap"
+                : "text-[10px] p-2 rounded-xl bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 font-medium mb-2 flex items-center justify-between gap-2 flex-wrap";
+        } else {
+            el.className = "text-[10px] p-2 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/50 text-blue-700 dark:text-blue-300 font-medium mb-2 flex items-center justify-between gap-2 flex-wrap";
+        }
+
+        el.innerHTML = `
+            <span>${statusIcon} ${whenPrefix}: <b>${typeName} о ${item.time}</b> (${item.countedBy})</span>
+            <span class="inline-flex items-center gap-1.5">
+                <span class="font-bold font-mono text-blue-600 dark:text-blue-400">${Number(item.totalCounted || 0).toLocaleString('uk-UA')} грн</span>
+                ${diffBadgeHtml}
+            </span>
+        `;
         el.classList.remove('hidden');
     } else {
         el.classList.add('hidden');
@@ -3301,9 +3331,13 @@ window.submitCashCount = async function () {
             terminalState.latestCashToday = {
                 type: terminalState.activeTab,
                 countedBy,
+                isToday: true,
                 time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }),
-                totalCounted: Number(totalCounted)
+                totalCounted: Number(totalCounted),
+                totalExpected: Number(totalExpected || 0),
+                difference: Number(difference || 0)
             };
+            terminalState.lastCashCount = terminalState.latestCashToday;
             renderCashTodayStatus(terminalState.latestCashToday);
 
             try {

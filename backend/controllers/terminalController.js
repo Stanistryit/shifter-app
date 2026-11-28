@@ -405,13 +405,25 @@ exports.getTerminalData = async (req, res) => {
         }
     });
 
-    // Останній перерахунок каси та складу за сьогодні + попередній перерахунок складу
+    // Останній перерахунок каси та складу за сьогодні + попередній перерахунок складу/каси
     const startOfDay = new Date(todayStr + "T00:00:00.000Z");
-    const [latestCashToday, latestStockToday, previousStockCount] = await Promise.all([
+    const [latestCashToday, lastCashAny, latestStockToday, previousStockCount] = await Promise.all([
         CashCount.findOne({ storeId: store._id, createdAt: { $gte: startOfDay } }).sort({ createdAt: -1 }).lean(),
+        CashCount.findOne({ storeId: store._id }).sort({ createdAt: -1 }).lean(),
         StockCount.findOne({ storeId: store._id, createdAt: { $gte: startOfDay } }).sort({ createdAt: -1 }).lean(),
         StockCount.findOne({ storeId: store._id, createdAt: { $lt: startOfDay } }).sort({ createdAt: -1 }).lean()
     ]);
+
+    const formatCashStatusItem = (c, isTodayFlag) => c ? {
+        type: c.type,
+        countedBy: c.countedBy,
+        isToday: isTodayFlag,
+        date: new Date(c.createdAt).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Kiev' }),
+        time: new Date(c.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kiev' }),
+        totalCounted: Number(c.totalCounted || 0),
+        totalExpected: Number(c.totalExpected || 0),
+        difference: Number(c.difference || 0)
+    } : null;
 
     res.json({
         success: true,
@@ -423,12 +435,10 @@ exports.getTerminalData = async (req, res) => {
         tomorrowOpener,
         tasks,
         checklistsProgress: progressMap,
-        latestCashToday: latestCashToday ? {
-            type: latestCashToday.type,
-            countedBy: latestCashToday.countedBy,
-            time: new Date(latestCashToday.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kiev' }),
-            totalCounted: latestCashToday.totalCounted
-        } : null,
+        latestCashToday: formatCashStatusItem(latestCashToday, true),
+        lastCashCount: latestCashToday
+            ? formatCashStatusItem(latestCashToday, true)
+            : formatCashStatusItem(lastCashAny, false),
         latestStockToday: latestStockToday ? {
             countedBy: latestStockToday.countedBy,
             time: new Date(latestStockToday.createdAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kiev' }),
