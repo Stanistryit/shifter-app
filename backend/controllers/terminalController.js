@@ -1265,10 +1265,10 @@ function classifyProductForTelegram(title) {
     const u = s.toUpperCase();
 
     const hasMiniWord = /МІНІ\s*-?\s*БЛОК|МИНИ\s*-?\s*БЛОК|MINIBLOCK|МІНІБЛОК|МИНИБЛОК/i.test(s);
-    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|\b)([35])\s*(?:п\.|пач\.?|пачки|пачок|п\b|p\b|pack)/i);
+    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|[\s(]|^)([35])\s*(?:пач(?:ки|ок)?\.?|п\.?(?=$|[\s,.;:!?)])|pack)/i);
 
     if (hasMiniWord || packMatch) {
-        const packNum = packMatch ? Number(packMatch[1]) : 9;
+        const packNum = packMatch ? Number(packMatch[1]) : 3;
         let subBrand = 'Інші';
         if (u.includes('BLENDS') || u.includes('БЛЕНДС')) subBrand = 'BLENDS';
         else if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) subBrand = 'DELIA';

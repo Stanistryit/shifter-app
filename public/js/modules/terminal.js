@@ -5809,13 +5809,12 @@ function detectClientProductGroup(title) {
 function cleanClientProductTitle(title, groupName, color) {
     let s = String(title || '')
         .replace(/,\s*ТВЕН/gi, '')
-        .replace(/\bТВЕН\b/gi, '')
+        .replace(/(?:^|[\s,])ТВЕН(?=$|[\s,.])/gi, '')
         .replace(/нік\.?\s*подушечки/gi, '')
         .replace(/нік\.?\s*подуш\.?/gi, '')
         .replace(/нік\.?\s*под\.?/gi, '')
         .replace(/\bн\.п\.?/gi, '')
-        .replace(/Мініблок\s*3\s*п\.?/gi, 'Мініблок 3п')
-        .replace(/Мініблок\s*5\s*п\.?/gi, 'Мініблок 5п')
+        .replace(/Міні\s*-?\s*блок\s*([35])\s*(?:пач(?:ки|ок)?\.?|п\.?)(?=$|[\s,.;:!?)])/gi, 'Мініблок $1п')
         .replace(/\s+/g, ' ')
         .replace(/[,\s]+$/g, '')
         .trim();
@@ -5997,13 +5996,14 @@ function classifyRecountProduct(title) {
     const s = String(title || '').trim();
     const u = s.toUpperCase();
 
-    // 1. Перевірка на Міні-блок (3 пач, 5 пач, Мініблок, Міні-блок)
+    // 1. Перевірка на Міні-блок (3 пач, 5 пач, 3 п, 3п, Мініблок, Міні-блок)
+    // Увага: в JS RegExp \b не працює з кирилицею, тому перевіряємо межу після "п" або "пач" явно
     const hasMiniWord = /МІНІ\s*-?\s*БЛОК|МИНИ\s*-?\s*БЛОК|MINIBLOCK|МІНІБЛОК|МИНИБЛОК/i.test(s);
-    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|\b)([35])\s*(?:п\.|пач\.?|пачки|пачок|п\b|p\b|pack)/i);
+    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|[\s(]|^)([35])\s*(?:пач(?:ки|ок)?\.?|п\.?(?=$|[\s,.;:!?)])|pack)/i);
 
     if (hasMiniWord || packMatch) {
-        const packNum = packMatch ? Number(packMatch[1]) : 0;
-        const packLabel = packNum === 3 ? '3 пач.' : (packNum === 5 ? '5 пач.' : 'Міні-блок');
+        const packNum = packMatch ? Number(packMatch[1]) : 3;
+        const packLabel = packNum === 5 ? '5 пач.' : '3 пач.';
 
         let subBrand = 'Інші';
         if (u.includes('BLENDS') || u.includes('БЛЕНДС')) subBrand = 'BLENDS';
@@ -6512,28 +6512,7 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
                 const subCounted = subItems.filter(x => x.hasCount);
                 const subFact = subCounted.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
                 const subMismatch = subCounted.some(x => x.diff !== 0);
-
-                // Групуємо за розміром міні-блоку (3 пач. / 5 пач. / Інші) всередині бренду
-                const packGroups = new Map();
-                subItems.forEach(item => {
-                    const pKey = item.packLabel || 'Міні-блоки';
-                    if (!packGroups.has(pKey)) packGroups.set(pKey, []);
-                    packGroups.get(pKey).push(item);
-                });
-
-                let subRowsHtml = '';
-                for (const [pLabel, pItems] of packGroups.entries()) {
-                    const pExpected = pItems.reduce((acc, x) => acc + x.expectedQty, 0);
-                    const pFact = pItems.filter(x => x.hasCount).reduce((acc, x) => acc + Number(x.factQty || 0), 0);
-                    subRowsHtml += `
-                        <tr class="bg-purple-50/40 dark:bg-purple-950/20">
-                            <td colspan="4" class="py-1.5 px-3 text-[11px] font-extrabold text-purple-800 dark:text-purple-300">
-                                📦 ${subMeta.key} — Міні-блоки ${pLabel} <span class="font-mono font-normal text-gray-500 ml-1">(${pItems.length} поз. • Факт: <b>${pFact}</b> / База: <b>${pExpected} шт</b>)</span>
-                            </td>
-                        </tr>
-                    `;
-                    subRowsHtml += pItems.map(renderItemRow).join('');
-                }
+                const subRowsHtml = subItems.map(renderItemRow).join('');
 
                 subBlocksHtml.push(`
                     <div class="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
