@@ -4804,8 +4804,15 @@ function computeStockTransferRows() {
         const isOutWh = whQty === 0 && (shopQty === 0 || (targetQty > 0 && shopQty < targetQty));
         const isBring = toBring > 0;
 
+        const shopPriceBreakdown = Array.isArray(shopItem?.priceBreakdown) ? shopItem.priceBreakdown : [];
+        const whPriceBreakdown = Array.isArray(whItem?.priceBreakdown) ? whItem.priceBreakdown : [];
+        const hasMultipleWhPrices = whPriceBreakdown.length > 1;
+
         const batchesText = (whItem?.batches || [])
-            .map(b => b.qty > 0 ? `${b.batch} (${b.qty})` : b.batch)
+            .map(b => {
+                const pTag = (hasMultipleWhPrices && b.price > 0) ? ` • ${b.price}₴` : '';
+                return b.qty > 0 ? `${b.batch} (${b.qty} шт${pTag})` : b.batch;
+            })
             .join(', ');
 
         const cls = classifyRecountProduct(title);
@@ -4830,6 +4837,8 @@ function computeStockTransferRows() {
             isOutWh,
             isBring,
             batchesText,
+            shopPriceBreakdown,
+            whPriceBreakdown,
             category: cls.category,
             isMiniBlock: cls.isMiniBlock,
             subBrand: cls.subBrand,
@@ -4891,6 +4900,18 @@ function renderStockTransferRowHtml(r) {
         ? `<div class="text-[10px] font-bold text-indigo-500 dark:text-indigo-400 mt-0.5">${r.toBring / r.minBringQty} бл. (по ${r.minBringQty})</div>`
         : '';
 
+    const shopPricesHtml = (Array.isArray(r.shopPriceBreakdown) && r.shopPriceBreakdown.length > 1)
+        ? `<div class="mt-1 flex flex-col gap-0.5 items-center">` +
+          r.shopPriceBreakdown.map(p => `<span class="px-1.5 py-0.2 rounded bg-amber-100/80 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 font-mono text-[9px] font-extrabold whitespace-nowrap">${p.price}₴: ${p.qty} шт</span>`).join('') +
+          `</div>`
+        : '';
+
+    const whPricesHtml = (Array.isArray(r.whPriceBreakdown) && r.whPriceBreakdown.length > 1)
+        ? `<div class="mt-1 flex flex-col gap-0.5 items-center">` +
+          r.whPriceBreakdown.map(p => `<span class="px-1.5 py-0.2 rounded bg-purple-100/80 dark:bg-purple-900/40 text-purple-800 dark:text-purple-200 font-mono text-[9px] font-extrabold whitespace-nowrap">${p.price}₴: ${p.qty} шт</span>`).join('') +
+          `</div>`
+        : '';
+
     return `
         <tr class="hover:bg-gray-50/90 dark:hover:bg-[#252528]/70 transition-colors ${isChecked ? '' : 'opacity-70'}">
             <td class="py-2 px-3 text-center">
@@ -4906,11 +4927,11 @@ function renderStockTransferRowHtml(r) {
                     ${packBadge}
                     <span class="font-extrabold text-gray-900 dark:text-white">${r.title}</span>
                     ${r.color ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${r.color}</span>` : ''}
+                    ${r.price > 0 ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-extrabold">${r.price} ₴</span>` : ''}
                 </div>
                 <div class="text-[10px] text-gray-500 dark:text-gray-400 font-mono mt-0.5 flex items-center gap-2 flex-wrap">
                     ${r.baseCode ? `<span>Код: <b>${r.baseCode}</b></span>` : ''}
                     ${r.batchesText ? `<span>• Партія складу: <b class="text-indigo-600 dark:text-indigo-400">${r.batchesText}</b></span>` : ''}
-                    ${r.price > 0 ? `<span>• ${r.price} ₴</span>` : ''}
                     ${r.isUnconfiguredZeroShop ? `<span class="text-amber-600 dark:text-amber-400 font-sans font-bold">• Норма ще не задана (показано весь залишок складу)</span>` : ''}
                 </div>
             </td>
@@ -4918,6 +4939,7 @@ function renderStockTransferRowHtml(r) {
                 <span class="inline-block px-2.5 py-1 rounded-lg border font-mono font-black text-xs ${shopBadgeClass}">
                     ${r.shopQty} шт
                 </span>
+                ${shopPricesHtml}
             </td>
             <td class="py-2 px-3 text-center">
                 <div class="inline-flex items-center gap-1 bg-gray-100 dark:bg-[#2C2C2E] p-0.5 rounded-lg border border-gray-200 dark:border-gray-700">
@@ -4947,6 +4969,7 @@ function renderStockTransferRowHtml(r) {
                 <span class="font-mono font-extrabold text-xs ${r.whQty > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-gray-400'}">
                     ${r.whQty} шт
                 </span>
+                ${whPricesHtml}
             </td>
             <td class="py-2 px-3 text-center">
                 ${r.toBring > 0 ? `
@@ -6045,26 +6068,58 @@ function getRecountNormalizedItems() {
     const settings = getStoreStockTransferSettings();
     const rawItems = stockRecountState.fileData.items.filter(item => !isStockItemIgnoredClient(item, settings));
 
-    return rawItems.map(item => {
-        const cls = classifyRecountProduct(item.title);
-        const expectedQty = Number(item.qty || 0);
-        const hasCount = stockRecountState.countsMap[item.key] !== undefined && stockRecountState.countsMap[item.key] !== '';
-        const factQty = hasCount ? Number(stockRecountState.countsMap[item.key]) : null;
-        const diff = hasCount ? (factQty - expectedQty) : null;
+    const result = [];
 
-        return {
-            ...item,
-            expectedQty,
-            hasCount,
-            factQty,
-            diff,
-            category: cls.category,
-            isMiniBlock: cls.isMiniBlock,
-            subBrand: cls.subBrand,
-            packNum: cls.packNum,
-            packLabel: cls.packLabel
-        };
-    });
+    for (const item of rawItems) {
+        const cls = classifyRecountProduct(item.title);
+        const breakdown = Array.isArray(item.priceBreakdown) && item.priceBreakdown.length > 0
+            ? item.priceBreakdown
+            : [{ price: Number(item.price || 0), qty: Number(item.qty || 0), codes: item.code ? [item.code] : [], batches: item.batches || [] }];
+
+        const hasMultiPrice = breakdown.length > 1;
+        const totalAllPricesQty = Number(item.qty || 0);
+
+        breakdown.forEach((pEntry, idx) => {
+            const priceVal = Number(pEntry.price || 0);
+            const expectedQty = Number(pEntry.qty || 0);
+            const rowKey = hasMultiPrice ? `${item.key}__price_${priceVal}` : item.key;
+
+            const hasCount = stockRecountState.countsMap[rowKey] !== undefined && stockRecountState.countsMap[rowKey] !== '';
+            const factQty = hasCount ? Number(stockRecountState.countsMap[rowKey]) : null;
+            const diff = hasCount ? (factQty - expectedQty) : null;
+
+            const priceCodes = Array.isArray(pEntry.codes) && pEntry.codes.length > 0
+                ? pEntry.codes.join(', ')
+                : (item.baseCode || '');
+            const priceBatchesText = (pEntry.batches || [])
+                .map(b => b.qty > 0 ? `${b.batch} (${b.qty})` : b.batch)
+                .join(', ');
+
+            result.push({
+                ...item,
+                key: rowKey,
+                baseItemKey: item.key,
+                price: priceVal,
+                expectedQty,
+                hasCount,
+                factQty,
+                diff,
+                hasMultiPrice,
+                multiPriceIndex: idx + 1,
+                multiPriceCount: breakdown.length,
+                multiPriceTotalQty: totalAllPricesQty,
+                priceCodes,
+                priceBatchesText,
+                category: cls.category,
+                isMiniBlock: cls.isMiniBlock,
+                subBrand: cls.subBrand,
+                packNum: cls.packNum,
+                packLabel: cls.packLabel
+            });
+        });
+    }
+
+    return result;
 }
 
 window.handleRecountDragOver = function (e) {
@@ -6335,7 +6390,7 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
         if (activeCat === 'diff' && (!item.hasCount || item.diff === 0)) return false;
         if (activeCat !== 'all' && activeCat !== 'diff' && item.category !== activeCat) return false;
         if (searchVal) {
-            const hay = `${item.title || ''} ${item.color || ''} ${item.baseCode || ''} ${item.packLabel || ''}`.toLowerCase();
+            const hay = `${item.title || ''} ${item.color || ''} ${item.baseCode || ''} ${item.priceCodes || ''} ${item.price || ''} ${item.packLabel || ''}`.toLowerCase();
             if (!hay.includes(searchVal)) return false;
         }
         return true;
@@ -6349,6 +6404,42 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
         `;
         return;
     }
+
+    // Допоміжна функція для зведення кількості стіків/товарів за кожною ціною (напр. 180 ₴ vs 185 ₴)
+    const buildPriceSummaryBadgesHtml = (groupItems) => {
+        const byPrice = new Map();
+        for (const it of groupItems) {
+            const p = Number(it.price || 0);
+            if (p <= 0) continue;
+            if (!byPrice.has(p)) {
+                byPrice.set(p, { price: p, count: 0, expected: 0, fact: 0, counted: 0 });
+            }
+            const g = byPrice.get(p);
+            g.count += 1;
+            g.expected += Number(it.expectedQty || 0);
+            if (it.hasCount) {
+                g.counted += 1;
+                g.fact += Number(it.factQty || 0);
+            }
+        }
+        if (byPrice.size === 0) return '';
+        const sortedPrices = Array.from(byPrice.values()).sort((a, b) => a.price - b.price);
+        const isMultiPriceGroup = sortedPrices.length > 1;
+
+        return `<div class="flex items-center gap-1.5 flex-wrap">` +
+            sortedPrices.map(g => {
+                const factPart = g.counted > 0 ? `Факт: <b>${g.fact}</b> / База: <b>${g.expected} шт</b>` : `База: <b>${g.expected} шт</b>`;
+                const pillStyle = isMultiPriceGroup
+                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700';
+                return `
+                    <span class="px-2 py-0.5 rounded-lg border text-[10px] font-mono ${pillStyle}">
+                        💰 По <b>${g.price} ₴</b> (${g.count} поз.): ${factPart}
+                    </span>
+                `;
+            }).join('') +
+            `</div>`;
+    };
 
     const renderItemRow = (item) => {
         const safeKey = item.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
@@ -6374,17 +6465,24 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
             ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-black">${item.packLabel}</span>`
             : '';
 
+        const priceBadge = item.price > 0
+            ? (item.hasMultiPrice
+                ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-mono text-[11px] font-black shadow-2xs" title="Цей товар є у файлі по кількох різних цінах — кожна ціна рахується окремо">💰 ${item.price} ₴ <span class="text-[9px] font-sans font-extrabold opacity-85">(${item.multiPriceIndex}/${item.multiPriceCount})</span></span>`
+                : `<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 font-mono text-[11px] font-extrabold">${item.price} ₴</span>`)
+            : '';
+
         return `
             <tr class="hover:bg-gray-50/90 dark:hover:bg-[#252528]/70 transition-colors ${rowBg}">
                 <td class="py-2 px-3">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         ${packTag}
                         <span class="font-extrabold text-gray-900 dark:text-white">${shortTitle}</span>
+                        ${priceBadge}
                         ${item.color ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${item.color}</span>` : ''}
                     </div>
-                    <div class="text-[10px] text-gray-400 font-mono mt-0.5 flex items-center gap-2">
-                        ${item.baseCode ? `<span>Код: <b>${item.baseCode}</b></span>` : ''}
-                        ${item.price > 0 ? `<span>• ${item.price} ₴</span>` : ''}
+                    <div class="text-[10px] text-gray-400 font-mono mt-0.5 flex items-center gap-2 flex-wrap">
+                        ${(item.priceCodes || item.baseCode) ? `<span>Код: <b>${item.priceCodes || item.baseCode}</b></span>` : ''}
+                        ${item.hasMultiPrice ? `<span class="text-amber-600 dark:text-amber-400 font-sans font-extrabold">⚡ Є кілька цін (разом усіх партій: ${item.multiPriceTotalQty} шт)</span>` : ''}
                         <span class="text-gray-400/80 truncate max-w-md" title="${item.title}">${item.title !== shortTitle ? `• ${item.title}` : ''}</span>
                     </div>
                 </td>
@@ -6444,6 +6542,8 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
             catStatusHtml = `<span class="px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[11px] font-bold">⏳ Пораховано ${catCounted.length}/${catItems.length}</span>`;
         }
 
+        const catPriceSummaryHtml = buildPriceSummaryBadgesHtml(catItems);
+
         if (catMeta.key === 'Міні-блоки') {
             // Спеціальне розділення всередині Міні-блоків: BLENDS, DELIA, TEREA (та поділ 3 пач / 5 пач)
             const subBlocksHtml = [];
@@ -6453,13 +6553,16 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
                 subItems.sort((a, b) => {
                     if (a.packNum !== b.packNum) return a.packNum - b.packNum;
-                    return String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                    const tCmp = String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                    if (tCmp !== 0) return tCmp;
+                    return Number(a.price || 0) - Number(b.price || 0);
                 });
 
                 const subExpected = subItems.reduce((acc, x) => acc + x.expectedQty, 0);
                 const subCounted = subItems.filter(x => x.hasCount);
                 const subFact = subCounted.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
                 const subMismatch = subCounted.some(x => x.diff !== 0);
+                const subPriceSummaryHtml = buildPriceSummaryBadgesHtml(subItems);
 
                 // Групуємо за розміром міні-блоку (3 пач. / 5 пач. / Інші) всередині бренду
                 const packGroups = new Map();
@@ -6485,27 +6588,30 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
                 subBlocksHtml.push(`
                     <div class="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
-                        <div class="px-3 py-2 border-b ${subMeta.headerClass} flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="text-sm">${subMeta.icon}</span>
-                                <span class="text-xs font-black uppercase tracking-wider">${subMeta.label}</span>
-                                <span class="text-[11px] font-mono opacity-80">(${subItems.length} поз. • Факт: <b>${subFact}</b> / База: <b>${subExpected} шт</b>)</span>
+                        <div class="px-3 py-2 border-b ${subMeta.headerClass} space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm">${subMeta.icon}</span>
+                                    <span class="text-xs font-black uppercase tracking-wider">${subMeta.label}</span>
+                                    <span class="text-[11px] font-mono opacity-80">(${subItems.length} поз. • Факт: <b>${subFact}</b> / База: <b>${subExpected} шт</b>)</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    ${subCounted.length === subItems.length && !subMismatch
+                                        ? `<span class="text-[10px] font-black text-emerald-700 dark:text-emerald-300">🟢 Йдуть</span>`
+                                        : ''}
+                                    <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки', '${subMeta.key}')"
+                                        class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-[#1C1C1E] hover:bg-emerald-50 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[10px] font-bold transition-colors">
+                                        ✓ Все сходиться (${subMeta.key})
+                                    </button>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-2">
-                                ${subCounted.length === subItems.length && !subMismatch
-                                    ? `<span class="text-[10px] font-black text-emerald-700 dark:text-emerald-300">🟢 Йдуть</span>`
-                                    : ''}
-                                <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки', '${subMeta.key}')"
-                                    class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-[#1C1C1E] hover:bg-emerald-50 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[10px] font-bold transition-colors">
-                                    ✓ Все сходиться (${subMeta.key})
-                                </button>
-                            </div>
+                            ${subPriceSummaryHtml}
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead class="bg-gray-50 dark:bg-[#252528] text-[10px] font-extrabold uppercase tracking-wider text-gray-400 border-b border-gray-100 dark:border-gray-800">
                                     <tr>
-                                        <th class="py-1.5 px-3">Міні-блок / Смак</th>
+                                        <th class="py-1.5 px-3">Міні-блок / Смак та Ціна</th>
                                         <th class="py-1.5 px-3 text-center w-28">По базі</th>
                                         <th class="py-1.5 px-3 text-center w-44">Факт (ввід)</th>
                                         <th class="py-1.5 px-3 text-center w-32">Різниця</th>
@@ -6522,17 +6628,20 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
             sectionsHtml.push(`
                 <div class="rounded-2xl border-2 border-purple-200/80 dark:border-purple-900/50 overflow-hidden bg-purple-50/20 dark:bg-purple-950/10 p-3 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-base">${catMeta.icon}</span>
-                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
-                            ${catStatusHtml}
+                    <div class="space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-base">${catMeta.icon}</span>
+                                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                                ${catStatusHtml}
+                            </div>
+                            <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки')"
+                                class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
+                                ✓ Усі міні-блоки сходяться
+                            </button>
                         </div>
-                        <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки')"
-                            class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
-                            ✓ Усі міні-блоки сходяться
-                        </button>
+                        ${catPriceSummaryHtml}
                     </div>
                     <div class="space-y-2.5">
                         ${subBlocksHtml.join('')}
@@ -6541,27 +6650,34 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
             `);
         } else {
             // Звичайна категорія (Девайси, TEREA, DELIA, LEVIA, BLENDS, ZYN тощо)
-            catItems.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'uk'));
+            catItems.sort((a, b) => {
+                const tCmp = String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                if (tCmp !== 0) return tCmp;
+                return Number(a.price || 0) - Number(b.price || 0);
+            });
 
             sectionsHtml.push(`
                 <div class="rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
-                    <div class="px-3.5 py-2.5 bg-gray-50/90 dark:bg-[#242426] border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-base">${catMeta.icon}</span>
-                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
-                            ${catStatusHtml}
+                    <div class="px-3.5 py-2.5 bg-gray-50/90 dark:bg-[#242426] border-b border-gray-200/80 dark:border-gray-800 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-base">${catMeta.icon}</span>
+                                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                                ${catStatusHtml}
+                            </div>
+                            <button type="button" onclick="window.fillEmptyRecountWithExpected('${catMeta.key}')"
+                                class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-700 dark:text-gray-200 hover:text-emerald-700 border border-gray-200 dark:border-gray-700 text-[11px] font-extrabold transition-colors shadow-2xs">
+                                ✓ Все сходиться (${catMeta.key})
+                            </button>
                         </div>
-                        <button type="button" onclick="window.fillEmptyRecountWithExpected('${catMeta.key}')"
-                            class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-700 dark:text-gray-200 hover:text-emerald-700 border border-gray-200 dark:border-gray-700 text-[11px] font-extrabold transition-colors shadow-2xs">
-                            ✓ Все сходиться (${catMeta.key})
-                        </button>
+                        ${catPriceSummaryHtml}
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead class="bg-gray-50/60 dark:bg-[#202022] text-[10px] font-extrabold uppercase tracking-wider text-gray-400 border-b border-gray-100 dark:border-gray-800">
                                 <tr>
-                                    <th class="py-1.5 px-3">Назва товару / Колір</th>
+                                    <th class="py-1.5 px-3">Назва товару / Ціна та Колір</th>
                                     <th class="py-1.5 px-3 text-center w-28">По базі</th>
                                     <th class="py-1.5 px-3 text-center w-44">Факт (ввід)</th>
                                     <th class="py-1.5 px-3 text-center w-32">Різниця</th>
@@ -6584,6 +6700,21 @@ function buildStockRecountSummaryText() {
     const items = getRecountNormalizedItems();
     if (items.length === 0) return '';
 
+    const formatPriceSplitText = (groupItems) => {
+        const byPrice = new Map();
+        for (const it of groupItems) {
+            const p = Number(it.price || 0);
+            if (p <= 0) continue;
+            const qty = it.hasCount ? Number(it.factQty || 0) : Number(it.expectedQty || 0);
+            byPrice.set(p, (byPrice.get(p) || 0) + qty);
+        }
+        if (byPrice.size <= 1) return '';
+        const parts = Array.from(byPrice.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([price, qty]) => `по ${price}₴: ${qty} шт`);
+        return ` [${parts.join(', ')}]`;
+    };
+
     const lines = [];
     const discrepancies = [];
 
@@ -6600,16 +6731,18 @@ function buildStockRecountSummaryText() {
                 const subExp = subItems.reduce((acc, x) => acc + x.expectedQty, 0);
                 const subFact = subItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
                 const subDiffs = subItems.filter(x => x.hasCount && x.diff !== 0);
+                const priceSplit = formatPriceSplitText(subItems);
 
                 if (subDiffs.length === 0) {
-                    subSummaries.push(`${subMeta.key} (${subFact} шт ✅)`);
+                    subSummaries.push(`${subMeta.key} (${subFact} шт ✅${priceSplit})`);
                 } else {
                     const diffSum = subFact - subExp;
                     const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
-                    subSummaries.push(`${subMeta.key} (${subFact}/${subExp} шт ⚠️ ${sign})`);
+                    subSummaries.push(`${subMeta.key} (${subFact}/${subExp} шт ⚠️ ${sign}${priceSplit})`);
                     subDiffs.forEach(d => {
                         const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
-                        discrepancies.push(`• [Міні-блок ${subMeta.key} ${d.packLabel}] ${cleanClientProductTitle(d.title, subMeta.key, d.color)}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
+                        const pTag = d.price > 0 ? ` (${d.price} ₴)` : '';
+                        discrepancies.push(`• [Міні-блок ${subMeta.key} ${d.packLabel}] ${cleanClientProductTitle(d.title, subMeta.key, d.color)}${pTag}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
                     });
                 }
             }
@@ -6620,16 +6753,18 @@ function buildStockRecountSummaryText() {
             const catExp = catItems.reduce((acc, x) => acc + x.expectedQty, 0);
             const catFact = catItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
             const catDiffs = catItems.filter(x => x.hasCount && x.diff !== 0);
+            const priceSplit = formatPriceSplitText(catItems);
 
             if (catDiffs.length === 0) {
-                lines.push(`${catMeta.icon} ${catMeta.key}: йдуть (${catFact} шт ✅)`);
+                lines.push(`${catMeta.icon} ${catMeta.key}: йдуть (${catFact} шт ✅${priceSplit})`);
             } else {
                 const diffSum = catFact - catExp;
                 const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
-                lines.push(`${catMeta.icon} ${catMeta.key}: ${catFact}/${catExp} шт (⚠️ ${sign} шт)`);
+                lines.push(`${catMeta.icon} ${catMeta.key}: ${catFact}/${catExp} шт (⚠️ ${sign} шт${priceSplit})`);
                 catDiffs.forEach(d => {
                     const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
-                    discrepancies.push(`• [${catMeta.key}] ${cleanClientProductTitle(d.title, catMeta.key, d.color)}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
+                    const pTag = d.price > 0 ? ` (${d.price} ₴)` : '';
+                    discrepancies.push(`• [${catMeta.key}] ${cleanClientProductTitle(d.title, catMeta.key, d.color)}${pTag}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
                 });
             }
         }

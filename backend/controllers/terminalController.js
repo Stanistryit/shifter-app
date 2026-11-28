@@ -940,6 +940,7 @@ exports.parseStockExcel = async (req, res) => {
     });
 
     const groupedMap = new Map();
+    const ignoredItems = [];
     let detectedWarehouse = '';
 
     for (let r = 2; r <= ws.rowCount; r++) {
@@ -964,6 +965,20 @@ exports.parseStockExcel = async (req, res) => {
         const baseCode = rawCode ? rawCode.split('.')[0].trim().toUpperCase() : '';
         const key = buildStockProductKey(rawTitle, rawColor, rawCode);
 
+        // Перевіряємо ігнор на рівні кожного рядка (щоб партії з ціною 0 не додавалися до платних партій)
+        const rowCheck = shouldIgnoreStockItem({ key, title: rawTitle, price: rawPrice }, settings);
+        if (rowCheck.ignored) {
+            ignoredItems.push({
+                key,
+                title: rawTitle,
+                price: rawPrice,
+                qty: rawQty,
+                reason: rowCheck.reason,
+                keyword: rowCheck.keyword || null
+            });
+            continue;
+        }
+
         if (!groupedMap.has(key)) {
             groupedMap.set(key, {
                 key,
@@ -975,7 +990,8 @@ exports.parseStockExcel = async (req, res) => {
                 qty: 0,
                 price: rawPrice,
                 warehouse: rawWarehouse,
-                batches: []
+                batches: [],
+                priceBreakdown: []
             });
         }
 
@@ -984,33 +1000,47 @@ exports.parseStockExcel = async (req, res) => {
         if (rawPrice > entry.price) entry.price = rawPrice;
         if (!entry.barcode && rawBarcode) entry.barcode = rawBarcode;
         if (!entry.baseCode && baseCode) entry.baseCode = baseCode;
+
         if (rawBatch) {
-            const existingBatch = entry.batches.find(b => b.batch === rawBatch);
+            const existingBatch = entry.batches.find(b => b.batch === rawBatch && Number(b.price || 0) === rawPrice);
             if (existingBatch) {
                 existingBatch.qty += rawQty;
             } else {
-                entry.batches.push({ batch: rawBatch, qty: rawQty });
+                entry.batches.push({ batch: rawBatch, code: rawCode, qty: rawQty, price: rawPrice });
+            }
+        }
+
+        let priceGroup = entry.priceBreakdown.find(p => Number(p.price || 0) === rawPrice);
+        if (!priceGroup) {
+            priceGroup = {
+                price: rawPrice,
+                qty: 0,
+                codes: [],
+                batches: []
+            };
+            entry.priceBreakdown.push(priceGroup);
+        }
+        priceGroup.qty += rawQty;
+        if (rawCode && !priceGroup.codes.includes(rawCode)) {
+            priceGroup.codes.push(rawCode);
+        }
+        if (rawBatch) {
+            const pb = priceGroup.batches.find(b => b.batch === rawBatch);
+            if (pb) {
+                pb.qty += rawQty;
+            } else {
+                priceGroup.batches.push({ batch: rawBatch, code: rawCode, qty: rawQty, price: rawPrice });
             }
         }
     }
 
     const validItems = [];
-    const ignoredItems = [];
 
     for (const item of groupedMap.values()) {
-        const check = shouldIgnoreStockItem(item, settings);
-        if (check.ignored) {
-            ignoredItems.push({
-                key: item.key,
-                title: item.title,
-                price: item.price,
-                qty: item.qty,
-                reason: check.reason,
-                keyword: check.keyword || null
-            });
-        } else {
-            validItems.push(item);
+        if (Array.isArray(item.priceBreakdown)) {
+            item.priceBreakdown.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
         }
+        validItems.push(item);
     }
 
     // Оновлюємо довідник норм магазину (додаємо нові валідні товари та очищуємо ігноровані за правилами)
