@@ -1877,24 +1877,23 @@ function renderChecklists(store) {
     const titleEl = document.getElementById('termChecklistTitle');
     const badgeEl = document.getElementById('termChecklistBadge');
     const container = document.getElementById('termChecklistItems');
+    const mysteryInlineBox = document.getElementById('termMysteryInlineBox');
     const progressBar = document.getElementById('termChecklistProgressBar');
     const completedBanner = document.getElementById('termChecklistCompletedBanner');
     const tabMorningBtn = document.getElementById('termChecklistTabMorning');
     const tabEveningBtn = document.getElementById('termChecklistTabEvening');
+    const tabMysteryBtn = document.getElementById('termChecklistTabMystery');
     if (!container || !store) return;
 
     const now = new Date();
     const currentHour = now.getHours();
 
-    // Якщо користувач перемкнув вручну — використовуємо вибір, інакше до 14:00 — Ранок, після 14:00 — Вечір
-    const isMorning = terminalState.checklistManualTab
+    const isMystery = terminalState.checklistManualTab === 'mystery';
+    const isMorning = !isMystery && (terminalState.checklistManualTab
         ? (terminalState.checklistManualTab === 'morning')
-        : (currentHour < 14);
+        : (currentHour < 14));
+    const isEvening = !isMystery && !isMorning;
     const checklistType = isMorning ? 'morning' : 'evening';
-
-    if (titleEl) {
-        titleEl.innerHTML = isMorning ? `<span>🌅</span> РАНКОВИЙ ЧЕК-ЛІСТ` : `<span>🌙</span> ВЕЧІРНІЙ ЧЕК-ЛІСТ`;
-    }
 
     const morningItems = getStoreChecklistItems(store, 'morning');
     const eveningItems = getStoreChecklistItems(store, 'evening');
@@ -1904,18 +1903,39 @@ function renderChecklists(store) {
     const morningDoneCount = morningItems.filter(i => Boolean(morningProg[i.id])).length;
     const eveningDoneCount = eveningItems.filter(i => Boolean(eveningProg[i.id])).length;
 
-    // Оновлюємо кнопки перемикача Ранок / Вечір
+    const activeBtnBase = "flex-1 py-1 px-1.5 text-[10px] font-extrabold rounded-lg transition-all bg-white dark:bg-[#1C1C1E] shadow-2xs";
+    const inactiveBtnBase = "flex-1 py-1 px-1.5 text-[10px] font-extrabold rounded-lg transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
+
     if (tabMorningBtn) {
         tabMorningBtn.innerText = `🌅 Ранок (${morningDoneCount}/${morningItems.length})`;
-        tabMorningBtn.className = isMorning
-            ? "px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all bg-white dark:bg-[#1C1C1E] text-blue-600 dark:text-blue-400 shadow-2xs"
-            : "px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
+        tabMorningBtn.className = isMorning ? `${activeBtnBase} text-blue-600 dark:text-blue-400` : inactiveBtnBase;
     }
     if (tabEveningBtn) {
         tabEveningBtn.innerText = `🌙 Вечір (${eveningDoneCount}/${eveningItems.length})`;
-        tabEveningBtn.className = !isMorning
-            ? "px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all bg-white dark:bg-[#1C1C1E] text-indigo-600 dark:text-indigo-400 shadow-2xs"
-            : "px-2 py-0.5 text-[10px] font-extrabold rounded-md transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
+        tabEveningBtn.className = isEvening ? `${activeBtnBase} text-indigo-600 dark:text-indigo-400` : inactiveBtnBase;
+    }
+    if (tabMysteryBtn) {
+        const forms = getStoreMysteryForms(store);
+        tabMysteryBtn.innerText = `🕵️ Таємний (${forms.length})`;
+        tabMysteryBtn.className = isMystery ? `${activeBtnBase} text-purple-600 dark:text-purple-400` : inactiveBtnBase;
+    }
+
+    if (isMystery) {
+        if (titleEl) {
+            titleEl.innerHTML = `<span>🕵️</span> ТАЄМНИЙ ПОКУПЕЦЬ`;
+        }
+        container.classList.add('hidden');
+        completedBanner?.classList.add('hidden');
+        mysteryInlineBox?.classList.remove('hidden');
+        renderMysteryInlineWidget(store, badgeEl, progressBar);
+        checkClosingReminders();
+        return;
+    }
+
+    mysteryInlineBox?.classList.add('hidden');
+
+    if (titleEl) {
+        titleEl.innerHTML = isMorning ? `<span>🌅</span> РАНКОВИЙ ЧЕК-ЛІСТ` : `<span>🌙</span> ВЕЧІРНІЙ ЧЕК-ЛІСТ`;
     }
 
     const items = isMorning ? morningItems : eveningItems;
@@ -6753,5 +6773,753 @@ window.applyRecountToEveningField = async function (autoSubmit = false) {
     } else {
         showToast("Підсумок підставлено у Вечірній перерахунок складу 📝", "success");
         stockInput?.focus();
+    }
+};
+
+
+// =========================================================================
+// 22. ТАЄМНИЙ ПОКУПЕЦЬ (ВИБІР АНКЕТИ, ПУНКТИ З РОЗГОРТАННЯМ ОПИСУ ТА РЕДАКТОР)
+// =========================================================================
+
+const DEFAULT_CLIENT_MYSTERY_FORMS = [
+    {
+        id: 'ms_default_device',
+        title: 'Консультація по девайсу',
+        icon: '📱',
+        items: [
+            {
+                id: 'ms_d_1',
+                title: '1. Привітання та встановлення контакту',
+                description: 'Привітатися з клієнтом протягом перших 15 секунд з усмішкою, встановити зоровий контакт та створити доброзичливу атмосферу.'
+            },
+            {
+                id: 'ms_d_2',
+                title: '2. Перевірка віку (18+) та виявлення потреб',
+                description: 'Уточнити, чи виповнилося клієнту 18 років і чи є він повнолітнім споживачем нікотину. Дізнатися досвід користування та вподобання.'
+            },
+            {
+                id: 'ms_d_3',
+                title: '3. Презентація системи та її переваг',
+                description: 'Продемонструвати актуальні моделі (ILUMA / lil), розповісти про технологію нагрівання без горіння, попелу та диму, показати кольори.'
+            },
+            {
+                id: 'ms_d_4',
+                title: '4. Підбір стіків та додаткових сервісів',
+                description: 'Допомогти обрати смаки стіків (TEREA / DELIA / LEVIA), розповісти про гарантію, сервісну підтримку та аксесуари.'
+            },
+            {
+                id: 'ms_d_5',
+                title: '5. Завершення візиту та прощання',
+                description: 'Перевірити комплектацію та реєстрацію, видати чек, подякувати за покупку та побажати гарного дня.'
+            }
+        ]
+    },
+    {
+        id: 'ms_default_sticks',
+        title: 'Покупка стіків / Швидкий візит',
+        icon: '🌿',
+        items: [
+            {
+                id: 'ms_s_1',
+                title: '1. Швидке привітання',
+                description: 'Привітатися з клієнтом при вході або біля каси, підтримувати позитивний тон спілкування.'
+            },
+            {
+                id: 'ms_s_2',
+                title: '2. Ідентифікація клієнта в базі',
+                description: 'Запитати номер телефону або QR-код профілю клієнта перед проведенням продажу.'
+            },
+            {
+                id: 'ms_s_3',
+                title: '3. Пропозиція новинок або міні-блоків',
+                description: 'Повідомити про актуальні новинки смаків або запропонувати зручний формат міні-блоку (3 пач / 5 пач) чи блоку.'
+            },
+            {
+                id: 'ms_s_4',
+                title: '4. Розрахунок, чек та прощання',
+                description: 'Озвучити суму, провести оплату, обов\'язково видати фіскальний чек та тепло попрощатися.'
+            }
+        ]
+    }
+];
+
+let mysteryShopperState = {
+    modalTab: 'pass',       // 'pass' | 'edit'
+    activeFormId: null,     // id обраної анкети для проходження
+    expandedItems: new Set(), // id розгорнутих пунктів (де відкритий опис)
+    checkedMap: {},         // { [formId]: { [itemId]: true } }
+    editorForms: [],        // копія анкет для редагування
+    editorActiveIdx: 0
+};
+
+function getStoreMysteryForms(store = terminalState.store) {
+    const raw = store?.mysteryShopperForms;
+    if (Array.isArray(raw) && raw.length > 0) {
+        return raw;
+    }
+    return DEFAULT_CLIENT_MYSTERY_FORMS;
+}
+
+function getMysteryProgressStorageKey() {
+    const storeId = terminalState.store?._id || localStorage.getItem('shifter_terminal_storeId') || 'default';
+    return `shifter_mystery_progress_${storeId}`;
+}
+
+function loadMysteryProgressCache() {
+    try {
+        const raw = localStorage.getItem(getMysteryProgressStorageKey());
+        if (raw) {
+            mysteryShopperState.checkedMap = JSON.parse(raw) || {};
+        }
+    } catch (e) {
+        mysteryShopperState.checkedMap = {};
+    }
+}
+
+function saveMysteryProgressCache() {
+    try {
+        localStorage.setItem(getMysteryProgressStorageKey(), JSON.stringify(mysteryShopperState.checkedMap || {}));
+    } catch (e) { }
+}
+
+function getActiveMysteryForm(store = terminalState.store) {
+    const forms = getStoreMysteryForms(store);
+    if (forms.length === 0) return null;
+    let found = forms.find(f => String(f.id) === String(mysteryShopperState.activeFormId));
+    if (!found) {
+        found = forms[0];
+        mysteryShopperState.activeFormId = found.id;
+    }
+    return found;
+}
+
+function escapeHtmlAttr(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+// Вбудований віджет Таємного покупця у картці чек-ліста на головному екрані Терміналу
+function renderMysteryInlineWidget(store, badgeEl, progressBar) {
+    const box = document.getElementById('termMysteryInlineBox');
+    if (!box) return;
+
+    loadMysteryProgressCache();
+    const forms = getStoreMysteryForms(store);
+    const activeForm = getActiveMysteryForm(store);
+
+    if (!activeForm) {
+        box.innerHTML = `
+            <div class="p-4 text-center text-xs text-gray-400">
+                Немає створених анкет.
+                <button type="button" onclick="window.openMysteryShopperModal('edit')" class="block mx-auto mt-2 px-3 py-1.5 rounded-xl bg-purple-600 text-white font-bold">
+                    ➕ Створити анкету
+                </button>
+            </div>
+        `;
+        return;
+    }
+
+    const items = Array.isArray(activeForm.items) ? activeForm.items : [];
+    const formChecks = mysteryShopperState.checkedMap[activeForm.id] || {};
+    const doneCount = items.filter(it => Boolean(formChecks[it.id])).length;
+    const totalCount = items.length;
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+    if (progressBar) {
+        progressBar.style.width = `${pct}%`;
+        progressBar.className = (totalCount > 0 && doneCount === totalCount)
+            ? "h-full bg-emerald-500 transition-all duration-300"
+            : "h-full bg-purple-500 transition-all duration-300";
+    }
+    if (badgeEl) {
+        badgeEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300";
+        badgeEl.innerText = `${doneCount}/${totalCount} (${pct}%)`;
+    }
+
+    const formPillsHtml = forms.map(f => {
+        const isAct = String(f.id) === String(activeForm.id);
+        const safeId = String(f.id).replace(/'/g, "\\'");
+        return `
+            <button type="button" onclick="window.selectMysteryActiveForm('${safeId}')"
+                class="px-2 py-1 rounded-lg text-[10px] font-extrabold transition-all flex items-center gap-1 ${isAct
+                    ? 'bg-purple-600 text-white shadow-2xs'
+                    : 'bg-gray-100 dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-purple-900/30'}">
+                <span>${f.icon || '🕵️'}</span>
+                <span class="truncate max-w-[140px]">${escapeHtmlAttr(f.title)}</span>
+            </button>
+        `;
+    }).join('');
+
+    const itemsHtml = items.map(it => {
+        const isChecked = Boolean(formChecks[it.id]);
+        const isExpanded = mysteryShopperState.expandedItems.has(it.id);
+        const safeFormId = String(activeForm.id).replace(/'/g, "\\'");
+        const safeItemId = String(it.id).replace(/'/g, "\\'");
+        const hasDesc = Boolean(String(it.description || '').trim());
+
+        return `
+            <div class="rounded-xl border transition-all overflow-hidden ${isChecked
+                ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/50'
+                : 'bg-gray-50 dark:bg-[#2C2C2E] border-gray-200/70 dark:border-gray-800'}">
+                <div onclick="window.toggleMysteryItemExpand('${safeItemId}')"
+                    class="p-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-gray-100/80 dark:hover:bg-gray-700/40 select-none">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <button type="button"
+                            onclick="event.stopPropagation(); window.toggleMysteryItemCheck('${safeFormId}', '${safeItemId}')"
+                            class="w-4 h-4 rounded-md border flex items-center justify-center text-[10px] shrink-0 transition-colors ${isChecked
+                                ? 'bg-emerald-500 border-emerald-500 text-white font-bold'
+                                : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1C1C1E]'}">
+                            ${isChecked ? '✓' : ''}
+                        </button>
+                        <span class="text-xs font-bold ${isChecked ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-100'} leading-snug">
+                            ${escapeHtmlAttr(it.title)}
+                        </span>
+                    </div>
+                    ${hasDesc ? `
+                        <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-purple-100/80 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 shrink-0">
+                            ${isExpanded ? 'Згорнути ▴' : 'Опис ▾'}
+                        </span>
+                    ` : ''}
+                </div>
+                ${(hasDesc && isExpanded) ? `
+                    <div class="px-3 py-2 bg-white/90 dark:bg-[#1C1C1E]/90 border-t border-gray-200/60 dark:border-gray-800 text-[11px] text-gray-600 dark:text-gray-300 whitespace-pre-line leading-relaxed">
+                        ${escapeHtmlAttr(it.description)}
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }).join('');
+
+    box.innerHTML = `
+        <div class="flex items-center justify-between gap-1.5 flex-wrap pb-1 border-b border-gray-100 dark:border-gray-800">
+            <div class="flex items-center gap-1 flex-wrap">
+                ${formPillsHtml}
+            </div>
+            <div class="flex items-center gap-1">
+                <button type="button" onclick="window.resetMysteryFormProgress()" title="Скинути відмітки для нового візиту"
+                    class="px-2 py-1 rounded-lg bg-gray-100 dark:bg-[#2C2C2E] hover:bg-rose-100 text-gray-600 dark:text-gray-300 hover:text-rose-600 text-[10px] font-bold">
+                    🔄
+                </button>
+                <button type="button" onclick="window.openMysteryShopperModal('pass')" title="Відкрити на весь екран"
+                    class="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 text-purple-600 dark:text-purple-300 text-[10px] font-extrabold">
+                    ⛶ Розгорнути
+                </button>
+                <button type="button" onclick="window.openMysteryShopperModal('edit')" title="Редагувати або створити анкети"
+                    class="px-2 py-1 rounded-lg bg-gray-100 dark:bg-[#2C2C2E] hover:bg-indigo-100 text-gray-600 dark:text-gray-300 text-[10px] font-bold">
+                    ✏️
+                </button>
+            </div>
+        </div>
+        <div class="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar pr-0.5">
+            ${itemsHtml}
+        </div>
+    `;
+}
+
+window.openMysteryShopperModal = function (initialTab = 'pass', formId = null) {
+    triggerHaptic();
+    const modal = document.getElementById('termMysteryShopperModal');
+    if (!modal) return;
+
+    loadMysteryProgressCache();
+    if (formId) {
+        mysteryShopperState.activeFormId = formId;
+    } else if (!mysteryShopperState.activeFormId) {
+        const first = getStoreMysteryForms()[0];
+        if (first) mysteryShopperState.activeFormId = first.id;
+    }
+
+    // Копіюємо анкети в буфер редактора
+    mysteryShopperState.editorForms = JSON.parse(JSON.stringify(getStoreMysteryForms()));
+    const activeIdx = mysteryShopperState.editorForms.findIndex(f => String(f.id) === String(mysteryShopperState.activeFormId));
+    mysteryShopperState.editorActiveIdx = activeIdx >= 0 ? activeIdx : 0;
+
+    modal.classList.remove('hidden');
+    window.switchMysteryShopperModalTab(initialTab);
+};
+
+window.closeMysteryShopperModal = function () {
+    triggerHaptic();
+    document.getElementById('termMysteryShopperModal')?.classList.add('hidden');
+};
+
+window.switchMysteryShopperModalTab = function (tab) {
+    mysteryShopperState.modalTab = tab === 'edit' ? 'edit' : 'pass';
+
+    const tabPass = document.getElementById('mysteryModalTabPass');
+    const tabEdit = document.getElementById('mysteryModalTabEdit');
+    const btnPass = document.getElementById('btnMysteryModalTabPass');
+    const btnEdit = document.getElementById('btnMysteryModalTabEdit');
+    const saveBtn = document.getElementById('btnSaveMysteryFormsModal');
+    const footerHint = document.getElementById('mysteryModalFooterHint');
+
+    const activeCls = "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-purple-600 dark:text-purple-400 shadow-2xs";
+    const inactiveCls = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
+
+    if (mysteryShopperState.modalTab === 'pass') {
+        tabPass?.classList.remove('hidden');
+        tabEdit?.classList.add('hidden');
+        if (btnPass) btnPass.className = activeCls;
+        if (btnEdit) btnEdit.className = inactiveCls;
+        saveBtn?.classList.add('hidden');
+        if (footerHint) footerHint.innerText = '💡 Натисніть на будь-який пункт, щоб розгорнути детальний опис / скрипт';
+        renderMysteryModalPassTab();
+    } else {
+        tabPass?.classList.add('hidden');
+        tabEdit?.classList.remove('hidden');
+        if (btnPass) btnPass.className = inactiveCls;
+        if (btnEdit) btnEdit.className = activeCls;
+        saveBtn?.classList.remove('hidden');
+        if (footerHint) footerHint.innerText = '✏️ Створіть власні анкети або відредагуйте пункти та натисніть «Зберегти анкети»';
+        renderMysteryModalEditTab();
+    }
+};
+
+window.selectMysteryActiveForm = function (formId) {
+    triggerHaptic();
+    mysteryShopperState.activeFormId = formId;
+    renderMysteryModalPassTab();
+    if (terminalState.store && terminalState.checklistManualTab === 'mystery') {
+        renderChecklists(terminalState.store);
+    }
+};
+
+window.toggleMysteryItemExpand = function (itemId) {
+    triggerHaptic('light');
+    if (mysteryShopperState.expandedItems.has(itemId)) {
+        mysteryShopperState.expandedItems.delete(itemId);
+    } else {
+        mysteryShopperState.expandedItems.add(itemId);
+    }
+    renderMysteryModalPassTab();
+    if (terminalState.store && terminalState.checklistManualTab === 'mystery') {
+        renderChecklists(terminalState.store);
+    }
+};
+
+window.toggleAllMysteryDescriptions = function () {
+    triggerHaptic();
+    const form = getActiveMysteryForm();
+    if (!form || !Array.isArray(form.items)) return;
+
+    const allExpanded = form.items.every(it => mysteryShopperState.expandedItems.has(it.id));
+    if (allExpanded) {
+        form.items.forEach(it => mysteryShopperState.expandedItems.delete(it.id));
+    } else {
+        form.items.forEach(it => mysteryShopperState.expandedItems.add(it.id));
+    }
+    renderMysteryModalPassTab();
+    if (terminalState.store && terminalState.checklistManualTab === 'mystery') {
+        renderChecklists(terminalState.store);
+    }
+};
+
+window.toggleMysteryItemCheck = function (formId, itemId) {
+    triggerHaptic('light');
+    if (!mysteryShopperState.checkedMap[formId]) {
+        mysteryShopperState.checkedMap[formId] = {};
+    }
+    if (mysteryShopperState.checkedMap[formId][itemId]) {
+        delete mysteryShopperState.checkedMap[formId][itemId];
+    } else {
+        mysteryShopperState.checkedMap[formId][itemId] = true;
+    }
+    saveMysteryProgressCache();
+    renderMysteryModalPassTab();
+    if (terminalState.store && terminalState.checklistManualTab === 'mystery') {
+        renderChecklists(terminalState.store);
+    }
+};
+
+window.resetMysteryFormProgress = function () {
+    triggerHaptic();
+    const form = getActiveMysteryForm();
+    if (!form) return;
+    mysteryShopperState.checkedMap[form.id] = {};
+    saveMysteryProgressCache();
+    renderMysteryModalPassTab();
+    if (terminalState.store && terminalState.checklistManualTab === 'mystery') {
+        renderChecklists(terminalState.store);
+    }
+    showToast(`Відмітки анкети «${form.title}» скинуто`, "info");
+};
+
+function renderMysteryModalPassTab() {
+    const selectorBar = document.getElementById('mysteryFormsSelectorBar');
+    const titleEl = document.getElementById('mysteryActiveFormTitle');
+    const badgeEl = document.getElementById('mysteryProgressBadge');
+    const progressBar = document.getElementById('mysteryModalProgressBar');
+    const itemsContainer = document.getElementById('mysteryPassItemsContainer');
+    const toggleAllBtn = document.getElementById('btnToggleAllMysteryDesc');
+
+    if (!itemsContainer) return;
+
+    const forms = getStoreMysteryForms();
+    const activeForm = getActiveMysteryForm();
+
+    if (!activeForm) {
+        if (selectorBar) selectorBar.innerHTML = '';
+        itemsContainer.innerHTML = `
+            <div class="py-10 text-center text-gray-400 text-xs">
+                Немає жодної анкети. Перейдіть у вкладку «✏️ Редактор анкет», щоб створити першу анкету.
+            </div>
+        `;
+        return;
+    }
+
+    if (selectorBar) {
+        selectorBar.innerHTML = forms.map(f => {
+            const isAct = String(f.id) === String(activeForm.id);
+            const fChecks = mysteryShopperState.checkedMap[f.id] || {};
+            const fItems = Array.isArray(f.items) ? f.items : [];
+            const fDone = fItems.filter(i => Boolean(fChecks[i.id])).length;
+            const safeId = String(f.id).replace(/'/g, "\\'");
+
+            return `
+                <button type="button" onclick="window.selectMysteryActiveForm('${safeId}')"
+                    class="px-3.5 py-2 rounded-2xl text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer ${isAct
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
+                        : 'bg-gray-100 dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-200 hover:bg-purple-50 dark:hover:bg-purple-900/30 border border-gray-200/80 dark:border-gray-700'}">
+                    <span class="text-base">${f.icon || '🕵️'}</span>
+                    <span>${escapeHtmlAttr(f.title)}</span>
+                    <span class="px-1.5 py-0.5 rounded-lg text-[10px] font-mono ${isAct ? 'bg-white/20 text-white' : 'bg-white dark:bg-[#1C1C1E] text-gray-500'}">
+                        ${fDone}/${fItems.length}
+                    </span>
+                </button>
+            `;
+        }).join('');
+    }
+
+    const items = Array.isArray(activeForm.items) ? activeForm.items : [];
+    const formChecks = mysteryShopperState.checkedMap[activeForm.id] || {};
+    const doneCount = items.filter(it => Boolean(formChecks[it.id])).length;
+    const totalCount = items.length;
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+    if (titleEl) titleEl.innerText = `${activeForm.icon || '🕵️'} ${activeForm.title}`;
+    if (badgeEl) badgeEl.innerText = `Виконано: ${doneCount} / ${totalCount} (${pct}%)`;
+    if (progressBar) progressBar.style.width = `${pct}%`;
+
+    if (toggleAllBtn && items.length > 0) {
+        const allExpanded = items.every(it => mysteryShopperState.expandedItems.has(it.id));
+        toggleAllBtn.innerText = allExpanded ? '📕 Згорнути всі описи' : '📖 Розгорнути всі описи';
+    }
+
+    if (items.length === 0) {
+        itemsContainer.innerHTML = `
+            <div class="p-8 rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 text-center text-xs text-gray-400">
+                В цій анкеті ще немає пунктів. Натисніть «✏️ Редактор анкет», щоб додати пункти та їх описи.
+            </div>
+        `;
+        return;
+    }
+
+    const safeFormId = String(activeForm.id).replace(/'/g, "\\'");
+
+    itemsContainer.innerHTML = items.map((it, idx) => {
+        const isChecked = Boolean(formChecks[it.id]);
+        const isExpanded = mysteryShopperState.expandedItems.has(it.id);
+        const safeItemId = String(it.id).replace(/'/g, "\\'");
+        const hasDesc = Boolean(String(it.description || '').trim());
+
+        return `
+            <div class="rounded-2xl border transition-all overflow-hidden ${isChecked
+                ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-300/80 dark:border-emerald-800/60'
+                : (isExpanded
+                    ? 'bg-white dark:bg-[#222225] border-purple-300 dark:border-purple-800/80 shadow-sm'
+                    : 'bg-gray-50/80 dark:bg-[#242427] border-gray-200/80 dark:border-gray-800 hover:border-purple-300 dark:hover:border-purple-800/60')}">
+
+                <!-- Шапка пункту: галочка + коротка назва + індикатор розгортання опису -->
+                <div onclick="window.toggleMysteryItemExpand('${safeItemId}')"
+                    class="p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <button type="button"
+                            onclick="event.stopPropagation(); window.toggleMysteryItemCheck('${safeFormId}', '${safeItemId}')"
+                            title="${isChecked ? 'Зняти відмітку' : 'Позначити пункт виконаним'}"
+                            class="w-6 h-6 rounded-xl border-2 flex items-center justify-center text-xs font-black shrink-0 transition-all active:scale-90 ${isChecked
+                                ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs'
+                                : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-[#1C1C1E] hover:border-purple-500'}">
+                            ${isChecked ? '✓' : ''}
+                        </button>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs sm:text-sm font-extrabold ${isChecked ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'} leading-snug">
+                                ${escapeHtmlAttr(it.title)}
+                            </div>
+                            ${(!isExpanded && hasDesc) ? `
+                                <div class="text-[11px] text-gray-400 dark:text-gray-500 truncate mt-0.5">
+                                    ${escapeHtmlAttr(it.description)}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        ${hasDesc ? `
+                            <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition-colors ${isExpanded
+                                ? 'bg-purple-600 text-white'
+                                : 'bg-purple-100/80 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300'}">
+                                ${isExpanded ? 'Згорнути ▴' : 'Детальніше ▾'}
+                            </span>
+                        ` : `<span class="text-[10px] text-gray-400">Без опису</span>`}
+                    </div>
+                </div>
+
+                <!-- Розгорнутий опис пункту анкети -->
+                ${(hasDesc && isExpanded) ? `
+                    <div class="px-4 py-3.5 bg-purple-50/40 dark:bg-[#1A1A1D] border-t border-purple-100 dark:border-gray-800 text-xs sm:text-sm text-gray-700 dark:text-gray-200 whitespace-pre-line leading-relaxed">
+                        <div class="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 mb-1">
+                            📌 Опис та стандарти пункту:
+                        </div>
+                        ${escapeHtmlAttr(it.description)}
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+// --- РЕДАКТОР АНКЕТ У МОДАЛЬНОМУ ВІКНІ ТЕРМІНАЛУ ---
+
+function renderMysteryModalEditTab() {
+    const formsBar = document.getElementById('mysteryEditorFormsBar');
+    const iconInput = document.getElementById('mysteryEditFormIcon');
+    const titleInput = document.getElementById('mysteryEditFormTitle');
+    const itemsList = document.getElementById('mysteryEditorItemsList');
+
+    if (!formsBar || !itemsList) return;
+
+    if (!Array.isArray(mysteryShopperState.editorForms) || mysteryShopperState.editorForms.length === 0) {
+        mysteryShopperState.editorForms = [
+            {
+                id: `ms_form_${Date.now()}`,
+                title: 'Нова анкета Таємного покупця',
+                icon: '🕵️',
+                items: [
+                    { id: `ms_item_${Date.now()}_1`, title: '1. Привітання з клієнтом', description: 'Привітатися з усмішкою та встановити зоровий контакт.' }
+                ]
+            }
+        ];
+        mysteryShopperState.editorActiveIdx = 0;
+    }
+
+    if (mysteryShopperState.editorActiveIdx >= mysteryShopperState.editorForms.length) {
+        mysteryShopperState.editorActiveIdx = Math.max(0, mysteryShopperState.editorForms.length - 1);
+    }
+
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+
+    formsBar.innerHTML = mysteryShopperState.editorForms.map((f, idx) => {
+        const isAct = idx === mysteryShopperState.editorActiveIdx;
+        return `
+            <button type="button" onclick="window.selectMysteryEditorForm(${idx})"
+                class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${isAct
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-purple-400'}">
+                <span>${escapeHtmlAttr(f.icon || '🕵️')}</span>
+                <span>${escapeHtmlAttr(f.title || `Анкета #${idx + 1}`)}</span>
+                <span class="text-[10px] opacity-75">(${(f.items || []).length})</span>
+            </button>
+        `;
+    }).join('');
+
+    if (iconInput) iconInput.value = activeForm.icon || '🕵️';
+    if (titleInput) titleInput.value = activeForm.title || '';
+
+    const items = Array.isArray(activeForm.items) ? activeForm.items : [];
+    if (items.length === 0) {
+        itemsList.innerHTML = `
+            <div class="p-6 rounded-xl bg-gray-50 dark:bg-[#242426] text-center text-xs text-gray-400">
+                Немає пунктів у цій анкеті. Натисніть «+ Додати пункт» нижче.
+            </div>
+        `;
+        return;
+    }
+
+    itemsList.innerHTML = items.map((it, idx) => `
+        <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#242427] border border-gray-200/80 dark:border-gray-800 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-mono text-[10px] font-black">
+                    Пункт #${idx + 1}
+                </span>
+                <div class="flex items-center gap-1">
+                    <button type="button" onclick="window.moveMysteryEditorItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                        title="Перемістити вище"
+                        class="w-7 h-7 rounded-lg bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 disabled:opacity-30 text-xs font-bold">↑</button>
+                    <button type="button" onclick="window.moveMysteryEditorItem(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''}
+                        title="Перемістити нижче"
+                        class="w-7 h-7 rounded-lg bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 disabled:opacity-30 text-xs font-bold">↓</button>
+                    <button type="button" onclick="window.removeMysteryEditorItem(${idx})"
+                        title="Видалити цей пункт"
+                        class="w-7 h-7 rounded-lg bg-white dark:bg-[#1C1C1E] hover:bg-rose-50 border border-gray-200 dark:border-gray-700 text-rose-500 text-xs font-bold">✕</button>
+                </div>
+            </div>
+            <div>
+                <input type="text" value="${escapeHtmlAttr(it.title)}"
+                    placeholder="Коротка назва пункту (напр.: 1. Привітання та зоровий контакт)"
+                    oninput="window.updateMysteryEditorItemField(${idx}, 'title', this.value)"
+                    class="w-full p-2 text-xs font-extrabold bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white">
+            </div>
+            <div>
+                <textarea rows="2"
+                    placeholder="Детальний опис / скрипт пункту (розгортається по натисканню на пункт)..."
+                    oninput="window.updateMysteryEditorItemField(${idx}, 'description', this.value)"
+                    class="w-full p-2 text-xs bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-purple-500 text-gray-700 dark:text-gray-200 resize-y">${escapeHtmlAttr(it.description)}</textarea>
+            </div>
+        </div>
+    `).join('');
+}
+
+window.selectMysteryEditorForm = function (idx) {
+    triggerHaptic();
+    mysteryShopperState.editorActiveIdx = idx;
+    renderMysteryModalEditTab();
+};
+
+window.createNewMysteryForm = function () {
+    triggerHaptic();
+    const newForm = {
+        id: `ms_form_${Date.now()}`,
+        title: `Нова анкета #${mysteryShopperState.editorForms.length + 1}`,
+        icon: '🕵️',
+        items: [
+            {
+                id: `ms_item_${Date.now()}_1`,
+                title: '1. Перший етап візиту',
+                description: 'Введіть опис або скрипт, який розгортатиметься по кліку...'
+            }
+        ]
+    };
+    mysteryShopperState.editorForms.push(newForm);
+    mysteryShopperState.editorActiveIdx = mysteryShopperState.editorForms.length - 1;
+    renderMysteryModalEditTab();
+    document.getElementById('mysteryEditFormTitle')?.focus();
+    document.getElementById('mysteryEditFormTitle')?.select();
+};
+
+window.deleteActiveMysteryForm = function () {
+    triggerHaptic();
+    if (mysteryShopperState.editorForms.length <= 1) {
+        return showToast("Повинна залишитись хоча б одна анкета", "warning");
+    }
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!confirm(`Видалити анкету «${activeForm?.title || ''}»?`)) return;
+    mysteryShopperState.editorForms.splice(mysteryShopperState.editorActiveIdx, 1);
+    mysteryShopperState.editorActiveIdx = Math.max(0, mysteryShopperState.editorActiveIdx - 1);
+    renderMysteryModalEditTab();
+};
+
+window.updateMysteryEditorFormMeta = function () {
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!activeForm) return;
+    const iconVal = document.getElementById('mysteryEditFormIcon')?.value || '🕵️';
+    const titleVal = document.getElementById('mysteryEditFormTitle')?.value || '';
+    activeForm.icon = iconVal;
+    activeForm.title = titleVal;
+
+    // Оновлюємо текст активної пігулки без втрати фокусу інпуту
+    const formsBar = document.getElementById('mysteryEditorFormsBar');
+    if (formsBar && formsBar.children[mysteryShopperState.editorActiveIdx]) {
+        const btn = formsBar.children[mysteryShopperState.editorActiveIdx];
+        btn.innerHTML = `
+            <span>${escapeHtmlAttr(activeForm.icon || '🕵️')}</span>
+            <span>${escapeHtmlAttr(activeForm.title || 'Без назви')}</span>
+            <span class="text-[10px] opacity-75">(${(activeForm.items || []).length})</span>
+        `;
+    }
+};
+
+window.addMysteryEditorItem = function () {
+    triggerHaptic();
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!activeForm) return;
+    if (!Array.isArray(activeForm.items)) activeForm.items = [];
+    const nextNum = activeForm.items.length + 1;
+    activeForm.items.push({
+        id: `ms_item_${Date.now()}_${nextNum}`,
+        title: `${nextNum}. `,
+        description: ''
+    });
+    renderMysteryModalEditTab();
+};
+
+window.removeMysteryEditorItem = function (itemIdx) {
+    triggerHaptic();
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!activeForm || !Array.isArray(activeForm.items)) return;
+    activeForm.items.splice(itemIdx, 1);
+    renderMysteryModalEditTab();
+};
+
+window.moveMysteryEditorItem = function (itemIdx, dir) {
+    triggerHaptic();
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!activeForm || !Array.isArray(activeForm.items)) return;
+    const targetIdx = itemIdx + dir;
+    if (targetIdx < 0 || targetIdx >= activeForm.items.length) return;
+    const tmp = activeForm.items[itemIdx];
+    activeForm.items[itemIdx] = activeForm.items[targetIdx];
+    activeForm.items[targetIdx] = tmp;
+    renderMysteryModalEditTab();
+};
+
+window.updateMysteryEditorItemField = function (itemIdx, field, val) {
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    if (!activeForm || !Array.isArray(activeForm.items) || !activeForm.items[itemIdx]) return;
+    activeForm.items[itemIdx][field] = val;
+};
+
+window.saveMysteryShopperFormsFromModal = async function () {
+    triggerHaptic();
+    const forms = (mysteryShopperState.editorForms || [])
+        .filter(f => f && String(f.title || '').trim())
+        .map((f, fIdx) => ({
+            id: f.id || `ms_form_${Date.now()}_${fIdx}`,
+            title: String(f.title || '').trim(),
+            icon: String(f.icon || '🕵️').trim() || '🕵️',
+            items: (f.items || [])
+                .filter(it => it && String(it.title || '').trim())
+                .map((it, iIdx) => ({
+                    id: it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`,
+                    title: String(it.title || '').trim(),
+                    description: String(it.description || '').trim()
+                }))
+        }));
+
+    if (forms.length === 0) {
+        return showToast("Додайте хоча б одну анкету з назвою", "warning");
+    }
+
+    const storeId = terminalState.store?._id || localStorage.getItem('shifter_terminal_storeId');
+    const btn = document.getElementById('btnSaveMysteryFormsModal');
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await postJson('/api/terminal/mystery-shopper/forms', {
+            storeId,
+            forms
+        });
+        if (res && res.success) {
+            if (!terminalState.store) terminalState.store = {};
+            terminalState.store.mysteryShopperForms = res.mysteryShopperForms;
+            mysteryShopperState.editorForms = JSON.parse(JSON.stringify(res.mysteryShopperForms));
+
+            const editedForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx] || res.mysteryShopperForms[0];
+            if (editedForm) mysteryShopperState.activeFormId = editedForm.id;
+
+            showToast("Анкети Таємного покупця збережено! ✅", "success");
+            window.switchMysteryShopperModalTab('pass');
+            if (terminalState.store) {
+                renderChecklists(terminalState.store);
+            }
+        } else {
+            showToast(res?.message || "Помилка збереження анкет", "error");
+        }
+    } catch (e) {
+        showToast("Помилка зв'язку з сервером", "error");
+    } finally {
+        if (btn) btn.disabled = false;
     }
 };

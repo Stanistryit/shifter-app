@@ -50,6 +50,10 @@
 
             <div class="h-4 w-px bg-gray-200 dark:bg-gray-700/80 mx-0.5"></div>
 
+            <button onclick="window.openMysteryShopperModal()" title="Таємний покупець: анкети, чек-лісти та скрипти"
+                class="px-3 py-1.5 bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-600 dark:text-purple-400 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 shadow-2xs">
+                <span>🕵️</span> <span>Таємний покупець</span>
+            </button>
             <button onclick="window.openStockTransferModal()" title="Склад: Поповнення та Перерахунок (Excel)"
                 class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 shadow-2xs">
                 <span>📦</span> <span>Склад</span>
@@ -329,15 +333,19 @@
                     </div>
                 </div>
 
-                <!-- Ручний перемикач Ранок / Вечір -->
-                <div class="flex rounded-xl bg-gray-100 dark:bg-[#2C2C2E] p-1 mb-1.5">
+                <!-- Ручний перемикач Ранок / Вечір / Таємний покупець -->
+                <div class="flex rounded-xl bg-gray-100 dark:bg-[#2C2C2E] p-1 mb-1.5 gap-0.5">
                     <button id="termChecklistTabMorning" type="button" onclick="window.switchTermChecklistTab('morning')"
-                        class="flex-1 py-1 text-[11px] font-extrabold rounded-lg transition-all shadow-sm bg-white dark:bg-[#1C1C1E] text-blue-600 dark:text-blue-400">
-                        🌅 Ранок (Відкриття)
+                        class="flex-1 py-1 text-[10px] font-extrabold rounded-lg transition-all shadow-sm bg-white dark:bg-[#1C1C1E] text-blue-600 dark:text-blue-400">
+                        🌅 Ранок
                     </button>
                     <button id="termChecklistTabEvening" type="button" onclick="window.switchTermChecklistTab('evening')"
-                        class="flex-1 py-1 text-[11px] font-extrabold rounded-lg transition-all text-gray-500 hover:text-gray-900 dark:hover:text-white">
-                        🌙 Вечір (Закриття)
+                        class="flex-1 py-1 text-[10px] font-extrabold rounded-lg transition-all text-gray-500 hover:text-gray-900 dark:hover:text-white">
+                        🌙 Вечір
+                    </button>
+                    <button id="termChecklistTabMystery" type="button" onclick="window.switchTermChecklistTab('mystery')"
+                        class="flex-1 py-1 text-[10px] font-extrabold rounded-lg transition-all text-gray-500 hover:text-gray-900 dark:hover:text-white">
+                        🕵️ Таємний
                     </button>
                 </div>
 
@@ -355,6 +363,10 @@
 
                 <div id="termChecklistItems" class="space-y-1 mt-1.5">
                     <!-- Checklists will render here -->
+                </div>
+
+                <!-- Вбудований блок Таємного покупця у картці чек-ліста -->
+                <div id="termMysteryInlineBox" class="hidden space-y-2 mt-1.5">
                 </div>
             </div>
 
@@ -1658,5 +1670,182 @@
                 Закрити
             </button>
         </div>
+    </div>
+</div>
+
+
+<!-- МОДАЛЬНЕ ВІКНО: ТАЄМНИЙ ПОКУПЕЦЬ (ПРОХОДЖЕННЯ АНКЕТ ТА РЕДАКТОР) -->
+<div id="termMysteryShopperModal"
+    onclick="if(event.target===this) window.closeMysteryShopperModal()"
+    class="hidden fixed inset-0 z-[115] bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fade-in">
+    <div class="w-full max-w-4xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
+        <!-- Шапка вікна -->
+        <div class="px-4 py-3 bg-gradient-to-r from-purple-600/10 via-indigo-500/10 to-blue-500/10 border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-md shadow-purple-500/20">
+                    🕵️
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base text-gray-900 dark:text-white leading-tight">
+                        Таємний покупець
+                    </h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                        Оберіть анкету та натискайте на пункт, щоб розгорнути його детальний опис
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <div class="flex bg-gray-200/80 dark:bg-[#161618] p-1 rounded-xl">
+                    <button type="button" id="btnMysteryModalTabPass"
+                        onclick="window.switchMysteryShopperModalTab('pass')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-purple-600 dark:text-purple-400 shadow-2xs">
+                        📋 Проходження анкети
+                    </button>
+                    <button type="button" id="btnMysteryModalTabEdit"
+                        onclick="window.switchMysteryShopperModalTab('edit')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
+                        ✏️ Редактор анкет
+                    </button>
+                </div>
+                <button type="button" onclick="window.closeMysteryShopperModal()"
+                    class="w-8 h-8 rounded-full bg-gray-200/70 dark:bg-gray-800 flex items-center justify-center text-gray-500 hover:text-gray-800 dark:hover:text-white text-sm font-bold transition-colors">
+                    ✕
+                </button>
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 1: ПРОХОДЖЕННЯ АНКЕТИ -->
+        <div id="mysteryModalTabPass" class="flex-1 overflow-y-auto p-4 space-y-3.5 custom-scrollbar">
+            <!-- Вибір анкети (пігулки) -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-gray-400">Оберіть анкету:</span>
+                    <button type="button" onclick="window.switchMysteryShopperModalTab('edit')"
+                        class="text-[11px] font-extrabold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1">
+                        <span>✏️</span> <span>Налаштувати / створити анкету</span>
+                    </button>
+                </div>
+                <div id="mysteryFormsSelectorBar" class="flex items-center gap-2 flex-wrap">
+                </div>
+            </div>
+
+            <!-- Панель прогресу та дій -->
+            <div class="p-3 rounded-2xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200/70 dark:border-purple-900/50 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span id="mysteryActiveFormTitle" class="text-xs sm:text-sm font-black text-gray-900 dark:text-white">Анкета</span>
+                        <span id="mysteryProgressBadge" class="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-mono text-[11px] font-extrabold">
+                            0 / 0
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.toggleAllMysteryDescriptions()"
+                            id="btnToggleAllMysteryDesc"
+                            class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-purple-100 dark:hover:bg-purple-900/40 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[11px] font-bold transition-colors">
+                            📖 Розгорнути всі описи
+                        </button>
+                        <button type="button" onclick="window.resetMysteryFormProgress()"
+                            class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-gray-600 dark:text-gray-300 hover:text-rose-600 border border-gray-200 dark:border-gray-700 text-[11px] font-bold transition-colors">
+                            🔄 Скинути відмітки
+                        </button>
+                    </div>
+                </div>
+                <div class="w-full h-2 bg-white/80 dark:bg-gray-800 rounded-full overflow-hidden">
+                    <div id="mysteryModalProgressBar" class="h-full bg-gradient-to-r from-purple-600 to-emerald-500 transition-all duration-300 w-0"></div>
+                </div>
+            </div>
+
+            <!-- Пункти обраної анкети (коротка назва -> по кліку розгортається опис) -->
+            <div id="mysteryPassItemsContainer" class="space-y-2">
+            </div>
+        </div>
+
+        <!-- ВКЛАДКА 2: РЕДАКТОР АНКЕТ (СТВОРЕННЯ ТА РЕДАГУВАННЯ В ТЕРМІНАЛІ) -->
+        <div id="mysteryModalTabEdit" class="hidden flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+            <!-- Верхня панель: вибір анкети для редагування або створення нової -->
+            <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#242426] border border-gray-200/80 dark:border-gray-800 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        🗂 Анкети магазину:
+                    </span>
+                    <button type="button" onclick="window.createNewMysteryForm()"
+                        class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold transition-colors shadow-sm flex items-center gap-1.5">
+                        <span>➕</span> <span>Нова анкета</span>
+                    </button>
+                </div>
+                <div id="mysteryEditorFormsBar" class="flex items-center gap-2 flex-wrap">
+                </div>
+            </div>
+
+            <!-- Редактор обраної анкети -->
+            <div id="mysteryEditorActiveFormBox" class="space-y-3">
+                <div class="p-3.5 rounded-2xl bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-800 space-y-3">
+                    <div class="flex flex-wrap items-end gap-2.5">
+                        <div class="w-20">
+                            <label class="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1">Емодзі</label>
+                            <input type="text" id="mysteryEditFormIcon" maxlength="4" placeholder="🕵️"
+                                oninput="window.updateMysteryEditorFormMeta()"
+                                class="w-full p-2 text-center text-base bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-purple-500">
+                        </div>
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1">Назва анкети</label>
+                            <input type="text" id="mysteryEditFormTitle" placeholder="Напр.: Консультація по девайсу IQOS ILUMA"
+                                oninput="window.updateMysteryEditorFormMeta()"
+                                class="w-full p-2 text-xs sm:text-sm font-extrabold bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-purple-500 text-gray-900 dark:text-white">
+                        </div>
+                        <button type="button" onclick="window.deleteActiveMysteryForm()"
+                            class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 text-xs font-extrabold transition-colors">
+                            🗑 Видалити анкету
+                        </button>
+                    </div>
+
+                    <div class="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h4 class="text-xs font-black uppercase tracking-wider text-gray-700 dark:text-gray-200">
+                                    Пункти анкети (коротка назва + розгорнутий опис)
+                                </h4>
+                                <p class="text-[10px] text-gray-400">
+                                    Коротка назва видно одразу, а детальний опис розгортається при натисканні на пункт
+                                </p>
+                            </div>
+                            <button type="button" onclick="window.addMysteryEditorItem()"
+                                class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 text-xs font-extrabold transition-colors">
+                                + Додати пункт
+                            </button>
+                        </div>
+
+                        <div id="mysteryEditorItemsList" class="space-y-2.5">
+                        </div>
+
+                        <button type="button" onclick="window.addMysteryEditorItem()"
+                            class="w-full py-2.5 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-purple-400 text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 text-xs font-extrabold transition-colors">
+                            ➕ Додати ще один пункт до анкети
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Футер вікна -->
+        <div class="px-4 py-3 border-t border-gray-200/80 dark:border-gray-800 bg-gray-50/90 dark:bg-[#242426] flex flex-wrap items-center justify-between gap-2">
+            <span id="mysteryModalFooterHint" class="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                💡 Натисніть на будь-який пункт, щоб переглянути детальний опис
+            </span>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnSaveMysteryFormsModal"
+                    onclick="window.saveMysteryShopperFormsFromModal()"
+                    class="hidden px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold text-xs shadow-md shadow-purple-500/20 transition-all">
+                    💾 Зберегти анкети
+                </button>
+                <button type="button" onclick="window.closeMysteryShopperModal()"
+                    class="px-4 py-2 rounded-xl bg-gray-200/80 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-extrabold text-xs transition-colors">
+                    Закрити
+                </button>
+            </div>
+        </div>
+
     </div>
 </div>

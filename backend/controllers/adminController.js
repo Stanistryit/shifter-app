@@ -151,6 +151,11 @@ exports.updateStoreSettings = async (req, res) => {
             store.checklists = req.body.checklists;
         }
 
+        if (req.body.mysteryShopperForms !== undefined && Array.isArray(req.body.mysteryShopperForms)) {
+            store.mysteryShopperForms = req.body.mysteryShopperForms;
+            store.markModified('mysteryShopperForms');
+        }
+
         if (req.body.alarmRegion !== undefined) {
             store.alarmRegion = String(req.body.alarmRegion).trim();
         }

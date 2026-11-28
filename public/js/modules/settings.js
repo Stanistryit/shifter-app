@@ -50,6 +50,37 @@ export function openStoreSettingsModal() {
     const morningChecklist = (s.checklists?.morning && s.checklists.morning.length > 0) ? s.checklists.morning : defaultMorning;
     const eveningChecklist = (s.checklists?.evening && s.checklists.evening.length > 0) ? s.checklists.evening : defaultEvening;
 
+    const defaultMysteryForms = [
+        {
+            id: 'ms_default_device',
+            title: 'Консультація по девайсу',
+            icon: '📱',
+            items: [
+                { id: 'ms_d_1', title: '1. Привітання та встановлення контакту', description: 'Привітатися з клієнтом протягом перших 15 секунд з усмішкою, встановити зоровий контакт та створити доброзичливу атмосферу.' },
+                { id: 'ms_d_2', title: '2. Перевірка віку (18+) та виявлення потреб', description: 'Уточнити, чи виповнилося клієнту 18 років і чи є він повнолітнім споживачем нікотину. Дізнатися досвід користування та вподобання.' },
+                { id: 'ms_d_3', title: '3. Презентація системи та її переваг', description: 'Продемонструвати актуальні моделі (ILUMA / lil), розповісти про технологію нагрівання без горіння, попелу та диму, показати кольори.' },
+                { id: 'ms_d_4', title: '4. Підбір стіків та додаткових сервісів', description: 'Допомогти обрати смаки стіків (TEREA / DELIA / LEVIA), розповісти про гарантію, сервісну підтримку та аксесуари.' },
+                { id: 'ms_d_5', title: '5. Завершення візиту та прощання', description: 'Перевірити комплектацію та реєстрацію, видати чек, подякувати за покупку та побажати гарного дня.' }
+            ]
+        },
+        {
+            id: 'ms_default_sticks',
+            title: 'Покупка стіків / Швидкий візит',
+            icon: '🌿',
+            items: [
+                { id: 'ms_s_1', title: '1. Швидке привітання', description: 'Привітатися з клієнтом при вході або біля каси, підтримувати позитивний тон спілкування.' },
+                { id: 'ms_s_2', title: '2. Ідентифікація клієнта в базі', description: 'Запитати номер телефону або QR-код профілю клієнта перед проведенням продажу.' },
+                { id: 'ms_s_3', title: '3. Пропозиція новинок або міні-блоків', description: 'Повідомити про актуальні новинки смаків або запропонувати зручний формат міні-блоку (3 пач / 5 пач) чи блоку.' },
+                { id: 'ms_s_4', title: '4. Розрахунок, чек та прощання', description: 'Озвучити суму, провести оплату, обов\'язково видати фіскальний чек та тепло попрощатися.' }
+            ]
+        }
+    ];
+
+    window._tempSmMysteryForms = JSON.parse(JSON.stringify(
+        (Array.isArray(s.mysteryShopperForms) && s.mysteryShopperForms.length > 0) ? s.mysteryShopperForms : defaultMysteryForms
+    ));
+    window._tempSmMysteryActiveIdx = 0;
+
     const alarmRegion = s.alarmRegion || "м. Київ";
     const alarmDistrict = s.alarmDistrict || "";
     const alarmTrackingStart = s.alarmTrackingStart || s.openTime || "10:00";
@@ -313,6 +344,37 @@ export function openTerminalSettingsModal() {
     const morningChecklist = (s.checklists?.morning && s.checklists.morning.length > 0) ? s.checklists.morning : defaultMorning;
     const eveningChecklist = (s.checklists?.evening && s.checklists.evening.length > 0) ? s.checklists.evening : defaultEvening;
 
+    const defaultMysteryForms = [
+        {
+            id: 'ms_default_device',
+            title: 'Консультація по девайсу',
+            icon: '📱',
+            items: [
+                { id: 'ms_d_1', title: '1. Привітання та встановлення контакту', description: 'Привітатися з клієнтом протягом перших 15 секунд з усмішкою, встановити зоровий контакт та створити доброзичливу атмосферу.' },
+                { id: 'ms_d_2', title: '2. Перевірка віку (18+) та виявлення потреб', description: 'Уточнити, чи виповнилося клієнту 18 років і чи є він повнолітнім споживачем нікотину. Дізнатися досвід користування та вподобання.' },
+                { id: 'ms_d_3', title: '3. Презентація системи та її переваг', description: 'Продемонструвати актуальні моделі (ILUMA / lil), розповісти про технологію нагрівання без горіння, попелу та диму, показати кольори.' },
+                { id: 'ms_d_4', title: '4. Підбір стіків та додаткових сервісів', description: 'Допомогти обрати смаки стіків (TEREA / DELIA / LEVIA), розповісти про гарантію, сервісну підтримку та аксесуари.' },
+                { id: 'ms_d_5', title: '5. Завершення візиту та прощання', description: 'Перевірити комплектацію та реєстрацію, видати чек, подякувати за покупку та побажати гарного дня.' }
+            ]
+        },
+        {
+            id: 'ms_default_sticks',
+            title: 'Покупка стіків / Швидкий візит',
+            icon: '🌿',
+            items: [
+                { id: 'ms_s_1', title: '1. Швидке привітання', description: 'Привітатися з клієнтом при вході або біля каси, підтримувати позитивний тон спілкування.' },
+                { id: 'ms_s_2', title: '2. Ідентифікація клієнта в базі', description: 'Запитати номер телефону або QR-код профілю клієнта перед проведенням продажу.' },
+                { id: 'ms_s_3', title: '3. Пропозиція новинок або міні-блоків', description: 'Повідомити про актуальні новинки смаків або запропонувати зручний формат міні-блоку (3 пач / 5 пач) чи блоку.' },
+                { id: 'ms_s_4', title: '4. Розрахунок, чек та прощання', description: 'Озвучити суму, провести оплату, обов\'язково видати фіскальний чек та тепло попрощатися.' }
+            ]
+        }
+    ];
+
+    window._tempSmMysteryForms = JSON.parse(JSON.stringify(
+        (Array.isArray(s.mysteryShopperForms) && s.mysteryShopperForms.length > 0) ? s.mysteryShopperForms : defaultMysteryForms
+    ));
+    window._tempSmMysteryActiveIdx = 0;
+
     const alarmRegion = s.alarmRegion || "м. Київ";
     const alarmDistrict = s.alarmDistrict || "";
     const alarmTrackingStart = s.alarmTrackingStart || s.openTime || "10:00";
@@ -421,6 +483,16 @@ export function openTerminalSettingsModal() {
                 </div>
             </div>
 
+            <!-- Блок: Анкети Таємного покупця -->
+            <div class="w-full flex flex-col bg-white dark:bg-[#1C1C1E] rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden mb-5">
+                <div class="px-4 py-2 bg-gray-50/50 dark:bg-[#2C2C2E]/50 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+                    <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Анкети Таємного покупця</span>
+                    <span>🕵️</span>
+                </div>
+                <div id="term_set_mystery_container" class="p-3 space-y-2.5">
+                </div>
+            </div>
+
             <!-- Блок: Повітряні тривоги (єМапа) -->
             <div class="w-full flex flex-col bg-white dark:bg-[#1C1C1E] rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden mb-5">
                 <div class="px-4 py-2 bg-gray-50/50 dark:bg-[#2C2C2E]/50 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
@@ -465,6 +537,7 @@ export function openTerminalSettingsModal() {
     </div>
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
+    window.renderSmMysteryFormsBuilder();
 }
 
 export async function saveTerminalSettings() {
@@ -502,6 +575,21 @@ export async function saveTerminalSettings() {
     });
     const checklists = { morning, evening };
 
+    const mysteryShopperForms = (window._tempSmMysteryForms || [])
+        .filter(f => f && String(f.title || '').trim())
+        .map((f, fIdx) => ({
+            id: f.id || `ms_form_${Date.now()}_${fIdx}`,
+            title: String(f.title || '').trim(),
+            icon: String(f.icon || '🕵️').trim() || '🕵️',
+            items: (f.items || [])
+                .filter(it => it && String(it.title || '').trim())
+                .map((it, iIdx) => ({
+                    id: it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`,
+                    title: String(it.title || '').trim(),
+                    description: String(it.description || '').trim()
+                }))
+        }));
+
     // Збираємо налаштування тривоги
     const alarmRegion = document.getElementById('term_set_alarmRegion')?.value?.trim() || 'м. Київ';
     const alarmDistrict = document.getElementById('term_set_alarmDistrict')?.value?.trim() || '';
@@ -520,6 +608,7 @@ export async function saveTerminalSettings() {
             dailyAnnouncement,
             emergencyContacts,
             checklists,
+            mysteryShopperForms,
             alarmRegion,
             alarmDistrict,
             alarmTrackingStart,
@@ -536,6 +625,7 @@ export async function saveTerminalSettings() {
                 state.currentUser.store.dailyAnnouncement = dailyAnnouncement;
                 state.currentUser.store.emergencyContacts = emergencyContacts;
                 state.currentUser.store.checklists = checklists;
+                state.currentUser.store.mysteryShopperForms = mysteryShopperForms;
                 state.currentUser.store.alarmRegion = alarmRegion;
                 state.currentUser.store.alarmDistrict = alarmDistrict;
                 state.currentUser.store.alarmTrackingStart = alarmTrackingStart;
@@ -550,6 +640,7 @@ export async function saveTerminalSettings() {
                     foundStore.dailyAnnouncement = dailyAnnouncement;
                     foundStore.emergencyContacts = emergencyContacts;
                     foundStore.checklists = checklists;
+                    foundStore.mysteryShopperForms = mysteryShopperForms;
                     foundStore.alarmRegion = alarmRegion;
                     foundStore.alarmDistrict = alarmDistrict;
                     foundStore.alarmTrackingStart = alarmTrackingStart;
@@ -598,6 +689,107 @@ window.addTerminalChecklistItem = function(type) {
     `;
     list.appendChild(row);
     row.querySelector('input').focus();
+};
+
+window.renderSmMysteryFormsBuilder = function() {
+    const container = document.getElementById('term_set_mystery_container');
+    if (!container) return;
+
+    const forms = window._tempSmMysteryForms || [];
+    if (forms.length === 0) {
+        window._tempSmMysteryForms = [{
+            id: `ms_form_${Date.now()}`,
+            title: 'Нова анкета',
+            icon: '🕵️',
+            items: [{ id: `ms_item_${Date.now()}_1`, title: '1. Перший пункт', description: '' }]
+        }];
+        window._tempSmMysteryActiveIdx = 0;
+    }
+
+    const activeIdx = Math.min(window._tempSmMysteryActiveIdx || 0, window._tempSmMysteryForms.length - 1);
+    window._tempSmMysteryActiveIdx = activeIdx;
+    const activeForm = window._tempSmMysteryForms[activeIdx];
+
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const tabsHtml = window._tempSmMysteryForms.map((f, idx) => `
+        <button type="button" onclick="window._tempSmMysteryActiveIdx=${idx}; window.renderSmMysteryFormsBuilder()"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${idx === activeIdx
+                ? 'bg-purple-600 text-white shadow-2xs'
+                : 'bg-gray-100 dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-300'}">
+            ${esc(f.icon || '🕵️')} ${esc(f.title || `Анкета #${idx + 1}`)}
+        </button>
+    `).join('');
+
+    const itemsHtml = (activeForm.items || []).map((it, iIdx) => `
+        <div class="p-2 rounded-xl bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-gray-700 space-y-1.5">
+            <div class="flex items-center gap-1.5">
+                <input type="text" value="${esc(it.title)}" placeholder="Коротка назва пункту..."
+                    oninput="window._tempSmMysteryForms[${activeIdx}].items[${iIdx}].title = this.value"
+                    class="flex-1 bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-xs font-bold text-gray-900 dark:text-white outline-none">
+                <button type="button" onclick="window._tempSmMysteryForms[${activeIdx}].items.splice(${iIdx}, 1); window.renderSmMysteryFormsBuilder()"
+                    class="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded text-xs">✕</button>
+            </div>
+            <textarea rows="2" placeholder="Розгорнутий опис пункту (відкривається по кліку)..."
+                oninput="window._tempSmMysteryForms[${activeIdx}].items[${iIdx}].description = this.value"
+                class="w-full bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-[11px] text-gray-700 dark:text-gray-200 outline-none resize-y">${esc(it.description)}</textarea>
+        </div>
+    `).join('');
+
+    container.innerHTML = `
+        <div class="flex items-center justify-between gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1 flex-wrap">${tabsHtml}</div>
+            <button type="button" onclick="window.addSmMysteryForm()"
+                class="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 text-[10px] font-bold">
+                + Анкета
+            </button>
+        </div>
+        <div class="flex items-center gap-1.5 pt-1">
+            <input type="text" maxlength="4" value="${esc(activeForm.icon || '🕵️')}"
+                oninput="window._tempSmMysteryForms[${activeIdx}].icon = this.value"
+                class="w-11 text-center bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl py-1.5 text-xs outline-none">
+            <input type="text" value="${esc(activeForm.title)}" placeholder="Назва анкети..."
+                oninput="window._tempSmMysteryForms[${activeIdx}].title = this.value"
+                class="flex-1 bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-gray-900 dark:text-white outline-none">
+            ${window._tempSmMysteryForms.length > 1 ? `
+                <button type="button" onclick="window._tempSmMysteryForms.splice(${activeIdx}, 1); window._tempSmMysteryActiveIdx=0; window.renderSmMysteryFormsBuilder()"
+                    class="px-2 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 text-xs font-bold" title="Видалити анкету">🗑</button>
+            ` : ''}
+        </div>
+        <div class="space-y-1.5 max-h-60 overflow-y-auto custom-scrollbar pr-0.5">
+            ${itemsHtml}
+        </div>
+        <button type="button" onclick="window.addSmMysteryFormItem()"
+            class="w-full py-1.5 text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50/60 dark:bg-purple-950/30 rounded-lg border border-purple-200/50 dark:border-purple-900/40 hover:bg-purple-100/50 transition-colors">
+            + Додати пункт до анкети
+        </button>
+    `;
+};
+
+window.addSmMysteryForm = function() {
+    if (!Array.isArray(window._tempSmMysteryForms)) window._tempSmMysteryForms = [];
+    window._tempSmMysteryForms.push({
+        id: `ms_form_${Date.now()}`,
+        title: `Нова анкета #${window._tempSmMysteryForms.length + 1}`,
+        icon: '🕵️',
+        items: [{ id: `ms_item_${Date.now()}_1`, title: '1. Новий пункт', description: '' }]
+    });
+    window._tempSmMysteryActiveIdx = window._tempSmMysteryForms.length - 1;
+    window.renderSmMysteryFormsBuilder();
+};
+
+window.addSmMysteryFormItem = function() {
+    const idx = window._tempSmMysteryActiveIdx || 0;
+    const form = window._tempSmMysteryForms?.[idx];
+    if (!form) return;
+    if (!Array.isArray(form.items)) form.items = [];
+    const nextNum = form.items.length + 1;
+    form.items.push({
+        id: `ms_item_${Date.now()}_${nextNum}`,
+        title: `${nextNum}. `,
+        description: ''
+    });
+    window.renderSmMysteryFormsBuilder();
 };
 
 window.addSettingContactRow = function() {

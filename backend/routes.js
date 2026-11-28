@@ -146,5 +146,6 @@ router.post('/terminal/stock-transfer/settings', catchAsync(terminalController.u
 router.post('/terminal/stock-transfer/send-telegram', catchAsync(terminalController.sendStockTransferTelegram));
 router.post('/terminal/handover-note', catchAsync(terminalController.saveShiftHandoverNote));
 router.post('/terminal/quick-links', catchAsync(terminalController.saveQuickLinks));
+router.post('/terminal/mystery-shopper/forms', catchAsync(terminalController.saveMysteryShopperForms));
 
 module.exports = router;

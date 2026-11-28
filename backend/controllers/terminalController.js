@@ -38,6 +38,98 @@ function getNormalizedHandoverHistory(store) {
     return raw.slice(0, 50);
 }
 
+const DEFAULT_MYSTERY_SHOPPER_FORMS = [
+    {
+        id: 'ms_default_device',
+        title: 'Консультація по девайсу',
+        icon: '📱',
+        items: [
+            {
+                id: 'ms_d_1',
+                title: '1. Привітання та встановлення контакту',
+                description: 'Привітатися з клієнтом протягом перших 15 секунд з усмішкою, встановити зоровий контакт та створити доброзичливу атмосферу.'
+            },
+            {
+                id: 'ms_d_2',
+                title: '2. Перевірка віку (18+) та виявлення потреб',
+                description: 'Уточнити, чи виповнилося клієнту 18 років і чи є він повнолітнім споживачем нікотину. Дізнатися досвід користування та вподобання.'
+            },
+            {
+                id: 'ms_d_3',
+                title: '3. Презентація системи та її переваг',
+                description: 'Продемонструвати актуальні моделі (ILUMA / lil), розповісти про технологію нагрівання без горіння, попелу та диму, показати кольори.'
+            },
+            {
+                id: 'ms_d_4',
+                title: '4. Підбір стіків та додаткових сервісів',
+                description: 'Допомогти обрати смаки стіків (TEREA / DELIA / LEVIA), розповісти про гарантію, сервісну підтримку та аксесуари.'
+            },
+            {
+                id: 'ms_d_5',
+                title: '5. Завершення візиту та прощання',
+                description: 'Перевірити комплектацію та реєстрацію, видати чек, подякувати за покупку та побажати гарного дня.'
+            }
+        ]
+    },
+    {
+        id: 'ms_default_sticks',
+        title: 'Покупка стіків / Швидкий візит',
+        icon: '🌿',
+        items: [
+            {
+                id: 'ms_s_1',
+                title: '1. Швидке привітання',
+                description: 'Привітатися з клієнтом при вході або біля каси, підтримувати позитивний тон спілкування.'
+            },
+            {
+                id: 'ms_s_2',
+                title: '2. Ідентифікація клієнта в базі',
+                description: 'Запитати номер телефону або QR-код профілю клієнта перед проведенням продажу.'
+            },
+            {
+                id: 'ms_s_3',
+                title: '3. Пропозиція новинок або міні-блоків',
+                description: 'Повідомити про актуальні новинки смаків або запропонувати зручний формат міні-блоку (3 пач / 5 пач) чи блоку.'
+            },
+            {
+                id: 'ms_s_4',
+                title: '4. Розрахунок, чек та прощання',
+                description: 'Озвучити суму, провести оплату, обов\'язково видати фіскальний чек та тепло попрощатися.'
+            }
+        ]
+    }
+];
+
+function sanitizeMysteryShopperForms(rawForms) {
+    if (!Array.isArray(rawForms)) return [];
+    return rawForms
+        .filter(f => f && String(f.title || '').trim())
+        .map((f, fIdx) => {
+            const rawItems = Array.isArray(f.items) ? f.items : [];
+            const items = rawItems
+                .filter(it => it && String(it.title || '').trim())
+                .map((it, iIdx) => ({
+                    id: String(it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`),
+                    title: String(it.title || '').trim().slice(0, 160),
+                    description: String(it.description || '').trim().slice(0, 2000)
+                }));
+            return {
+                id: String(f.id || `ms_form_${Date.now()}_${fIdx}`),
+                title: String(f.title || '').trim().slice(0, 100),
+                icon: String(f.icon || '🕵️').trim().slice(0, 8) || '🕵️',
+                items
+            };
+        });
+}
+
+function getNormalizedMysteryShopperForms(store) {
+    const raw = store?.mysteryShopperForms;
+    if (Array.isArray(raw) && raw.length > 0) {
+        return sanitizeMysteryShopperForms(raw);
+    }
+    return DEFAULT_MYSTERY_SHOPPER_FORMS;
+}
+
 function formatTerminalStore(store) {
     if (!store) return {};
     return {
@@ -51,6 +143,7 @@ function formatTerminalStore(store) {
         dailyAnnouncement: store.dailyAnnouncement || "",
         shiftHandoverNote: store.shiftHandoverNote || { text: "", author: "", updatedAt: null },
         shiftHandoverHistory: getNormalizedHandoverHistory(store),
+        mysteryShopperForms: getNormalizedMysteryShopperForms(store),
         checklists: store.checklists || null,
         alarmRegion: store.alarmRegion || 'м. Київ',
         alarmDistrict: store.alarmDistrict || '',
@@ -1545,6 +1638,32 @@ exports.saveQuickLinks = async (req, res) => {
     res.json({
         success: true,
         quickLinks: store.quickLinks
+    });
+};
+
+// 16. Анкети Таємного покупця (створення та редагування в терміналі або SM)
+exports.saveMysteryShopperForms = async (req, res) => {
+    let storeId = req.body?.storeId || req.session?.terminalStoreId;
+    if (!storeId && req.user?.storeId) {
+        storeId = req.user.storeId;
+    }
+    if (!storeId) {
+        return res.status(400).json({ success: false, message: "storeId обов'язковий" });
+    }
+
+    const store = await Store.findById(storeId);
+    if (!store) {
+        return res.status(404).json({ success: false, message: "Магазин не знайдено" });
+    }
+
+    const sanitized = sanitizeMysteryShopperForms(req.body?.forms || []);
+    store.mysteryShopperForms = sanitized;
+    store.markModified('mysteryShopperForms');
+    await store.save();
+
+    res.json({
+        success: true,
+        mysteryShopperForms: getNormalizedMysteryShopperForms(store)
     });
 };
 

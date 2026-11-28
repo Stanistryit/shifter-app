@@ -32,6 +32,7 @@ const storeSchema = new mongoose.Schema({
         updatedAt: { type: Date, default: null }
     },
     shiftHandoverHistory: { type: [Object], default: [] },
+    mysteryShopperForms: { type: [Object], default: [] },
     checklists: {
         morning: {
             type: [String],
