@@ -1209,18 +1209,60 @@ exports.updateStockTransferSettings = async (req, res) => {
     });
 };
 
-function detectProductGroup(title) {
-    const u = String(title || '').toUpperCase();
-    if (u.includes('TEREA')) return 'TEREA';
-    if (u.includes('DELIA')) return 'DELIA';
-    if (u.includes('LEVIA')) return 'LEVIA';
-    if (u.includes('BLENDS')) return 'BLENDS';
-    if (u.includes('ZYN')) return 'ZYN';
-    if (u.includes('BONDS')) return 'BONDS';
-    if (u.includes('HEETS') || u.includes('FIIT')) return 'HEETS / FIIT';
-    if (u.includes('VEEV')) return 'VEEV';
-    if (u.includes('IQOS') || u.includes('ILUMA') || u.includes('LIL ')) return 'Девайси';
-    return 'Інше';
+const TRANSFER_CATEGORY_ORDER = [
+    { key: 'Девайси', label: 'Девайси', icon: '📱' },
+    { key: 'TEREA', label: 'TEREA', icon: '🌿' },
+    { key: 'DELIA', label: 'DELIA', icon: '🍃' },
+    { key: 'LEVIA', label: 'LEVIA', icon: '💧' },
+    { key: 'BLENDS', label: 'BLENDS', icon: '🍂' },
+    { key: 'Міні-блоки', label: 'Міні-блоки (3 пач / 5 пач)', icon: '📦' },
+    { key: 'ZYN', label: 'ZYN', icon: '❄️' },
+    { key: 'VEEV', label: 'VEEV', icon: '💨' },
+    { key: 'HEETS / FIIT / BONDS', label: 'HEETS / FIIT / BONDS', icon: '🔥' },
+    { key: 'Аксесуари / Інше', label: 'Аксесуари / Інше', icon: '🧩' }
+];
+
+const TRANSFER_MINIBLOCK_SUBBRANDS = [
+    { key: 'BLENDS', label: 'Міні-блоки BLENDS', icon: '🍂' },
+    { key: 'DELIA', label: 'Міні-блоки DELIA', icon: '🍃' },
+    { key: 'TEREA', label: 'Міні-блоки TEREA', icon: '🌿' },
+    { key: 'LEVIA', label: 'Міні-блоки LEVIA', icon: '💧' },
+    { key: 'Інші', label: 'Інші міні-блоки', icon: '📦' }
+];
+
+function classifyProductForTelegram(title) {
+    const s = String(title || '').trim();
+    const u = s.toUpperCase();
+
+    const hasMiniWord = /МІНІ\s*-?\s*БЛОК|МИНИ\s*-?\s*БЛОК|MINIBLOCK|МІНІБЛОК|МИНИБЛОК/i.test(s);
+    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|\b)([35])\s*(?:п\.|пач\.?|пачки|пачок|п\b|p\b|pack)/i);
+
+    if (hasMiniWord || packMatch) {
+        const packNum = packMatch ? Number(packMatch[1]) : 9;
+        let subBrand = 'Інші';
+        if (u.includes('BLENDS') || u.includes('БЛЕНДС')) subBrand = 'BLENDS';
+        else if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) subBrand = 'DELIA';
+        else if (u.includes('TEREA') || u.includes('ТЕРЕА')) subBrand = 'TEREA';
+        else if (u.includes('LEVIA') || u.includes('ЛЕВІЯ') || u.includes('ЛЕВИЯ')) subBrand = 'LEVIA';
+
+        return { category: 'Міні-блоки', isMiniBlock: true, subBrand, packNum };
+    }
+
+    if (u.includes('TEREA') || u.includes('ТЕРЕА')) return { category: 'TEREA', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) return { category: 'DELIA', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('LEVIA') || u.includes('ЛЕВІЯ') || u.includes('ЛЕВИЯ')) return { category: 'LEVIA', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('BLENDS') || u.includes('БЛЕНДС')) return { category: 'BLENDS', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('ZYN') || u.includes('ЗІН') || u.includes('ЗИН')) return { category: 'ZYN', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('VEEV')) return { category: 'VEEV', isMiniBlock: false, subBrand: null, packNum: 0 };
+    if (u.includes('HEETS') || u.includes('FIIT')) return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0 };
+
+    const isAccessory = /ЧОХОЛ|ПАНЕЛЬ|ДВЕРЦЯТ|КІЛЬЦ|КОВПАЧ|КАБЕЛЬ|ЗАРЯДН|АДАПТЕР|КОНТЕЙНЕР|ПОПІЛЬНИЧ|ЧИСТК|ПАЛИЧК|СЕРВЕТК|СУМК|ФУТЛЯР|РЕМІНЕЦ|ОБКЛАДИНК|ТРЕЙ|ПІДСТАВК/i.test(u);
+    if (!isAccessory && (u.includes('IQOS') || u.includes('ILUMA') || u.includes('LIL ') || u.includes('LIL SOLID') || u.includes('BONDS BY IQOS') || u.includes('ПРИСТРІЙ') || u.includes('ДЕВАЙС'))) {
+        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0 };
+    }
+    if (u.includes('BONDS')) return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0 };
+
+    return { category: 'Аксесуари / Інше', isMiniBlock: false, subBrand: null, packNum: 0 };
 }
 
 function cleanProductTitleForTelegram(title, groupName, color) {
@@ -1237,7 +1279,7 @@ function cleanProductTitleForTelegram(title, groupName, color) {
         .replace(/[,\s]+$/g, '')
         .trim();
 
-    if (groupName && groupName !== 'Девайси' && groupName !== 'Інше' && groupName !== 'HEETS / FIIT') {
+    if (groupName && !['Девайси', 'Аксесуари / Інше', 'Інше', 'HEETS / FIIT / BONDS', 'HEETS / FIIT', 'Міні-блоки'].includes(groupName)) {
         const re = new RegExp(`^${groupName}\\s+`, 'i');
         s = s.replace(re, '').trim();
     }
@@ -1269,34 +1311,57 @@ exports.sendStockTransferTelegram = async (req, res) => {
         timeZone: 'Europe/Kiev'
     });
 
+    const validItems = [];
     let totalUnits = 0;
-    const grouped = new Map();
 
     for (const item of items) {
         const toBring = Number(item.toBring || 0);
         if (toBring <= 0) continue;
         totalUnits += toBring;
-
-        const g = detectProductGroup(item.title);
-        if (!grouped.has(g)) grouped.set(g, []);
-        grouped.get(g).push(item);
+        const cls = classifyProductForTelegram(item.title);
+        validItems.push({
+            ...item,
+            category: item.category || cls.category,
+            subBrand: item.subBrand || cls.subBrand,
+            packNum: item.packNum || cls.packNum
+        });
     }
 
+    const formatTelegramItemLine = (item, stripGroup) => {
+        const toBring = Number(item.toBring || 0);
+        const minBring = Math.max(1, Number(item.minBringQty || 1));
+        const blocksInfo = (minBring > 1 && toBring >= minBring && toBring % minBring === 0)
+            ? ` <i>(${toBring / minBring} бл.)</i>`
+            : '';
+        const icon = Number(item.shopQty || 0) === 0 ? '🔴' : '▫️';
+        const shortName = cleanProductTitleForTelegram(item.title, stripGroup, item.color);
+        const batchPart = (showBatches && item.batchesText) ? ` <code>[${item.batchesText}]</code>` : '';
+        return `${icon} ${shortName} — <b>${toBring} шт</b>${blocksInfo}${batchPart}`;
+    };
+
     const groupBlocks = [];
-    for (const [groupName, groupItems] of grouped.entries()) {
-        const groupUnits = groupItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
-        const itemLines = groupItems.map(item => {
-            const toBring = Number(item.toBring || 0);
-            const minBring = Math.max(1, Number(item.minBringQty || 1));
-            const blocksInfo = (minBring > 1 && toBring >= minBring && toBring % minBring === 0)
-                ? ` <i>(${toBring / minBring} бл.)</i>`
-                : '';
-            const icon = Number(item.shopQty || 0) === 0 ? '🔴' : '▫️';
-            const shortName = cleanProductTitleForTelegram(item.title, groupName, item.color);
-            const batchPart = (showBatches && item.batchesText) ? ` <code>[${item.batchesText}]</code>` : '';
-            return `${icon} ${shortName} — <b>${toBring} шт</b>${blocksInfo}${batchPart}`;
-        });
-        groupBlocks.push(`🔹 <b>${groupName}</b> <i>(${groupUnits} шт)</i>:\n` + itemLines.join('\n'));
+    for (const cat of TRANSFER_CATEGORY_ORDER) {
+        const catItems = validItems.filter(x => x.category === cat.key);
+        if (catItems.length === 0) continue;
+
+        const catUnits = catItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
+
+        if (cat.key === 'Міні-блоки') {
+            const subBlocks = [];
+            for (const sub of TRANSFER_MINIBLOCK_SUBBRANDS) {
+                const subItems = catItems
+                    .filter(x => (x.subBrand || 'Інші') === sub.key)
+                    .sort((a, b) => (a.packNum || 9) - (b.packNum || 9));
+                if (subItems.length === 0) continue;
+                const subUnits = subItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
+                const subLines = subItems.map(item => formatTelegramItemLine(item, sub.key));
+                subBlocks.push(`  ${sub.icon} <b>${sub.label}</b> <i>(${subUnits} шт)</i>:\n` + subLines.map(l => `  ${l}`).join('\n'));
+            }
+            groupBlocks.push(`${cat.icon} <b>${cat.label}</b> <i>(${catUnits} шт)</i>:\n` + subBlocks.join('\n'));
+        } else {
+            const itemLines = catItems.map(item => formatTelegramItemLine(item, cat.key));
+            groupBlocks.push(`${cat.icon} <b>${cat.label}</b> <i>(${catUnits} шт)</i>:\n` + itemLines.join('\n'));
+        }
     }
 
     const header =

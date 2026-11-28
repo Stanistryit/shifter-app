@@ -1033,41 +1033,47 @@
 
             <!-- Панель швидких фільтрів та пошуку -->
             <div
-                class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#242426] border border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
-                <div id="stockTransferFilterBar" class="flex items-center gap-1.5 flex-wrap">
-                    <button type="button" data-filter="bring" onclick="window.setStockTransferFilter('bring')"
-                        class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition-all">
-                        🔥 Треба принести (<span id="cntStockBring">0</span>)
-                    </button>
-                    <button type="button" data-filter="zero_shop" onclick="window.setStockTransferFilter('zero_shop')"
-                        class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-red-400 transition-all">
-                        🔴 0 у магазині (<span id="cntStockZeroShop">0</span>)
-                    </button>
-                    <button type="button" data-filter="below_norm" onclick="window.setStockTransferFilter('below_norm')"
-                        class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-amber-400 transition-all">
-                        🟡 Доповнити до норми (<span id="cntStockBelowNorm">0</span>)
-                    </button>
-                    <button type="button" data-filter="out_of_wh" onclick="window.setStockTransferFilter('out_of_wh')"
-                        class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 transition-all">
-                        ⚪ Немає на складі (<span id="cntStockOutWh">0</span>)
-                    </button>
-                    <button type="button" data-filter="all" onclick="window.setStockTransferFilter('all')"
-                        class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 transition-all">
-                        📦 Усі позиції (<span id="cntStockAll">0</span>)
-                    </button>
+                class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#242426] border border-gray-200/80 dark:border-gray-800 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div id="stockTransferFilterBar" class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" data-filter="bring" onclick="window.setStockTransferFilter('bring')"
+                            class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition-all">
+                            🔥 Треба принести (<span id="cntStockBring">0</span>)
+                        </button>
+                        <button type="button" data-filter="zero_shop" onclick="window.setStockTransferFilter('zero_shop')"
+                            class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-red-400 transition-all">
+                            🔴 0 у магазині (<span id="cntStockZeroShop">0</span>)
+                        </button>
+                        <button type="button" data-filter="below_norm" onclick="window.setStockTransferFilter('below_norm')"
+                            class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-amber-400 transition-all">
+                            🟡 Доповнити до норми (<span id="cntStockBelowNorm">0</span>)
+                        </button>
+                        <button type="button" data-filter="out_of_wh" onclick="window.setStockTransferFilter('out_of_wh')"
+                            class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 transition-all">
+                            ⚪ Немає на складі (<span id="cntStockOutWh">0</span>)
+                        </button>
+                        <button type="button" data-filter="all" onclick="window.setStockTransferFilter('all')"
+                            class="stock-filter-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 transition-all">
+                            📦 Усі позиції (<span id="cntStockAll">0</span>)
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <span id="stockTransferIgnoredBadge"
+                            onclick="window.switchStockTransferTab('settings')"
+                            title="Клікніть, щоб переглянути налаштування ігнорування ([MM], послуги, ціна 0)"
+                            class="hidden cursor-pointer px-2 py-1 rounded-lg bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-bold hover:text-indigo-500 transition-colors shrink-0">
+                            🚫 Відфільтровано: 0
+                        </span>
+                        <input type="text" id="stockTransferSearchInput"
+                            oninput="window.renderStockTransferComparison()"
+                            placeholder="🔍 Пошук за назвою або кодом..."
+                            class="flex-1 sm:w-56 px-3 py-1.5 text-xs bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <span id="stockTransferIgnoredBadge"
-                        onclick="window.switchStockTransferTab('settings')"
-                        title="Клікніть, щоб переглянути налаштування ігнорування ([MM], послуги, ціна 0)"
-                        class="hidden cursor-pointer px-2 py-1 rounded-lg bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-bold hover:text-indigo-500 transition-colors shrink-0">
-                        🚫 Відфільтровано: 0
-                    </span>
-                    <input type="text" id="stockTransferSearchInput"
-                        oninput="window.renderStockTransferComparison()"
-                        placeholder="🔍 Пошук за назвою або кодом..."
-                        class="flex-1 sm:w-56 px-3 py-1.5 text-xs bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500">
+                <!-- Швидка навігація по категоріях та міні-блоках -->
+                <div id="stockTransferCategoryBar" class="hidden pt-2 border-t border-gray-200/70 dark:border-gray-800 flex items-center gap-1.5 flex-wrap">
                 </div>
             </div>
 

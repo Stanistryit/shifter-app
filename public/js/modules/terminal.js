@@ -4323,6 +4323,7 @@ const DEFAULT_CLIENT_IGNORE_KEYWORDS = ['[MM]', '[ММ]', 'Апгрейд', 'А�
 let stockTransferState = {
     activeTab: 'compare',
     filter: 'bring',
+    categoryFilter: 'all',
     shopData: null, // { fileName, warehouseName, items, ignoredCount }
     whData: null,   // { fileName, warehouseName, items, ignoredCount }
     uncheckedKeys: new Set(),
@@ -4807,6 +4808,8 @@ function computeStockTransferRows() {
             .map(b => b.qty > 0 ? `${b.batch} (${b.qty})` : b.batch)
             .join(', ');
 
+        const cls = classifyRecountProduct(title);
+
         rows.push({
             key,
             title,
@@ -4826,7 +4829,12 @@ function computeStockTransferRows() {
             isBelowNorm,
             isOutWh,
             isBring,
-            batchesText
+            batchesText,
+            category: cls.category,
+            isMiniBlock: cls.isMiniBlock,
+            subBrand: cls.subBrand,
+            packNum: cls.packNum,
+            packLabel: cls.packLabel
         });
     }
 
@@ -4852,9 +4860,150 @@ function computeStockTransferRows() {
     return rows;
 }
 
+function renderStockTransferRowHtml(r) {
+    const isChecked = r.isBring && !stockTransferState.uncheckedKeys.has(r.key);
+    const safeKey = r.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+
+    let statusTag = '';
+    if (r.isZeroShop) {
+        statusTag = `<span class="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-[10px] font-black">🔴 0 у маг.</span>`;
+    } else if (r.isBelowNorm) {
+        statusTag = `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-black">🟡 Доповнити</span>`;
+    } else if (r.isBelowMinBring) {
+        statusTag = `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold" title="Дефіцит (${r.neededQty} шт) менший за мінімальний принос (${r.minBringQty} шт)">⏳ Чекає блоку (${r.neededQty}/${r.minBringQty})</span>`;
+    } else if (r.isOutWh) {
+        statusTag = `<span class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-bold">⚪ 0 на складі</span>`;
+    } else {
+        statusTag = `<span class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">🟢 В нормі</span>`;
+    }
+
+    const packBadge = r.isMiniBlock && r.packLabel
+        ? `<span class="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700/60 text-[10px] font-black">${r.packLabel}</span>`
+        : '';
+
+    const shopBadgeClass = r.shopQty === 0
+        ? 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/60'
+        : (r.shopQty < r.targetQty
+            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+            : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50');
+
+    const blocksBadge = (r.minBringQty > 1 && r.toBring >= r.minBringQty && r.toBring % r.minBringQty === 0)
+        ? `<div class="text-[10px] font-bold text-indigo-500 dark:text-indigo-400 mt-0.5">${r.toBring / r.minBringQty} бл. (по ${r.minBringQty})</div>`
+        : '';
+
+    return `
+        <tr class="hover:bg-gray-50/90 dark:hover:bg-[#252528]/70 transition-colors ${isChecked ? '' : 'opacity-70'}">
+            <td class="py-2 px-3 text-center">
+                ${r.isBring ? `
+                    <input type="checkbox" ${isChecked ? 'checked' : ''}
+                        onchange="window.toggleStockTransferRowCheck('${safeKey}', this.checked)"
+                        class="w-4 h-4 rounded accent-indigo-600 cursor-pointer">
+                ` : `<span class="text-gray-300 dark:text-gray-700">—</span>`}
+            </td>
+            <td class="py-2 px-3">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    ${statusTag}
+                    ${packBadge}
+                    <span class="font-extrabold text-gray-900 dark:text-white">${r.title}</span>
+                    ${r.color ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${r.color}</span>` : ''}
+                </div>
+                <div class="text-[10px] text-gray-500 dark:text-gray-400 font-mono mt-0.5 flex items-center gap-2 flex-wrap">
+                    ${r.baseCode ? `<span>Код: <b>${r.baseCode}</b></span>` : ''}
+                    ${r.batchesText ? `<span>• Партія складу: <b class="text-indigo-600 dark:text-indigo-400">${r.batchesText}</b></span>` : ''}
+                    ${r.price > 0 ? `<span>• ${r.price} ₴</span>` : ''}
+                    ${r.isUnconfiguredZeroShop ? `<span class="text-amber-600 dark:text-amber-400 font-sans font-bold">• Норма ще не задана (показано весь залишок складу)</span>` : ''}
+                </div>
+            </td>
+            <td class="py-2 px-3 text-center">
+                <span class="inline-block px-2.5 py-1 rounded-lg border font-mono font-black text-xs ${shopBadgeClass}">
+                    ${r.shopQty} шт
+                </span>
+            </td>
+            <td class="py-2 px-3 text-center">
+                <div class="inline-flex items-center gap-1 bg-gray-100 dark:bg-[#2C2C2E] p-0.5 rounded-lg border border-gray-200 dark:border-gray-700">
+                    <button type="button" onclick="window.stepInlineStockNorm('${safeKey}', -1)"
+                        class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-gray-600 dark:text-gray-300 hover:bg-gray-200 font-bold text-xs flex items-center justify-center">−</button>
+                    <input type="number" min="0" value="${r.targetQty}"
+                        onchange="window.updateInlineStockNorm('${safeKey}', this.value)"
+                        onwheel="this.blur()" onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();"
+                        class="no-spin w-11 text-center font-mono font-black text-xs bg-transparent outline-none text-gray-900 dark:text-white">
+                    <button type="button" onclick="window.stepInlineStockNorm('${safeKey}', 1)"
+                        class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-gray-600 dark:text-gray-300 hover:bg-gray-200 font-bold text-xs flex items-center justify-center">+</button>
+                </div>
+            </td>
+            <td class="py-2 px-3 text-center">
+                <div class="inline-flex items-center gap-1 bg-purple-50/70 dark:bg-purple-950/25 p-0.5 rounded-lg border border-purple-200/80 dark:border-purple-800/60" title="Мінімальна кількість / розмір блоку для приносу">
+                    <button type="button" onclick="window.stepInlineStockMinBring('${safeKey}', -1)"
+                        class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-purple-700 dark:text-purple-300 hover:bg-purple-100 font-bold text-xs flex items-center justify-center">−</button>
+                    <input type="number" min="1" value="${r.minBringQty}"
+                        onchange="window.updateInlineStockMinBring('${safeKey}', this.value)"
+                        onwheel="this.blur()" onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();"
+                        class="no-spin w-10 text-center font-mono font-black text-xs bg-transparent outline-none text-purple-900 dark:text-purple-200">
+                    <button type="button" onclick="window.stepInlineStockMinBring('${safeKey}', 1)"
+                        class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-purple-700 dark:text-purple-300 hover:bg-purple-100 font-bold text-xs flex items-center justify-center">+</button>
+                </div>
+            </td>
+            <td class="py-2 px-3 text-center">
+                <span class="font-mono font-extrabold text-xs ${r.whQty > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-gray-400'}">
+                    ${r.whQty} шт
+                </span>
+            </td>
+            <td class="py-2 px-3 text-center">
+                ${r.toBring > 0 ? `
+                    <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 text-white font-mono font-black text-xs shadow-xs">
+                        <span>+${r.toBring} шт</span>
+                    </div>
+                    ${blocksBadge}
+                ` : `
+                    <span class="text-[11px] text-gray-400 font-medium">0 шт</span>
+                    ${r.isBelowMinBring ? `<div class="text-[9px] text-blue-500 dark:text-blue-400 font-semibold mt-0.5">дефіцит ${r.neededQty} &lt; ${r.minBringQty}</div>` : ''}
+                `}
+            </td>
+            <td class="py-2 px-2 text-center">
+                <button type="button" onclick="window.ignoreStockProductKey('${safeKey}')"
+                    title="Більше не враховувати цей товар (додати в ігнор)"
+                    class="w-7 h-7 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 text-gray-400 hover:text-rose-600 transition-colors text-xs">
+                    🚫
+                </button>
+            </td>
+        </tr>
+    `;
+}
+
+window.setStockTransferCategoryFilter = function (catKey) {
+    triggerHaptic();
+    stockTransferState.categoryFilter = catKey || 'all';
+    window.renderStockTransferComparison();
+};
+
+window.toggleStockTransferCategoryCheck = function (catKey, checked) {
+    triggerHaptic();
+    const rows = stockTransferState.computedRows || [];
+    for (const r of rows) {
+        if (r.category === catKey && r.isBring) {
+            if (checked) stockTransferState.uncheckedKeys.delete(r.key);
+            else stockTransferState.uncheckedKeys.add(r.key);
+        }
+    }
+    window.renderStockTransferComparison();
+};
+
+window.toggleStockTransferSubBrandCheck = function (subKey, checked) {
+    triggerHaptic();
+    const rows = stockTransferState.computedRows || [];
+    for (const r of rows) {
+        if (r.category === 'Міні-блоки' && (r.subBrand || 'Інші') === subKey && r.isBring) {
+            if (checked) stockTransferState.uncheckedKeys.delete(r.key);
+            else stockTransferState.uncheckedKeys.add(r.key);
+        }
+    }
+    window.renderStockTransferComparison();
+};
+
 window.renderStockTransferComparison = function () {
     const tbody = document.getElementById('stockTransferTableBody');
     const summaryEl = document.getElementById('stockTransferSummaryText');
+    const catBar = document.getElementById('stockTransferCategoryBar');
     if (!tbody) return;
 
     if (!stockTransferState.shopData && !stockTransferState.whData) {
@@ -4866,6 +5015,10 @@ window.renderStockTransferComparison = function () {
             </tr>
         `;
         if (summaryEl) summaryEl.innerText = 'Очікування завантаження файлів (.xlsx)...';
+        if (catBar) {
+            catBar.innerHTML = '';
+            catBar.classList.add('hidden');
+        }
         ['cntStockBring', 'cntStockZeroShop', 'cntStockBelowNorm', 'cntStockOutWh', 'cntStockAll'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.innerText = '0';
@@ -4892,22 +5045,66 @@ window.renderStockTransferComparison = function () {
     const searchVal = (document.getElementById('stockTransferSearchInput')?.value || '').trim().toLowerCase();
     const activeFilter = stockTransferState.filter || 'bring';
 
-    const filtered = rows.filter(r => {
+    const statusFiltered = rows.filter(r => {
         if (activeFilter === 'bring' && !r.isBring) return false;
         if (activeFilter === 'zero_shop' && !r.isZeroShop) return false;
         if (activeFilter === 'below_norm' && !r.isBelowNorm) return false;
         if (activeFilter === 'out_of_wh' && !r.isOutWh) return false;
 
         if (searchVal) {
-            const hay = `${r.title} ${r.color} ${r.baseCode} ${r.batchesText}`.toLowerCase();
+            const hay = `${r.title} ${r.color} ${r.baseCode} ${r.batchesText} ${r.category} ${r.subBrand || ''}`.toLowerCase();
             if (!hay.includes(searchVal)) return false;
         }
         return true;
     });
 
-    if (activeFilter === 'all') {
-        filtered.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'uk'));
+    // Рендеримо панель швидкого перемикання категорій (Девайси / TEREA / DELIA / LEVIA / BLENDS / Міні-блоки і т.д.)
+    if (catBar) {
+        let activeCat = stockTransferState.categoryFilter || 'all';
+        const catCounts = new Map();
+        for (const r of statusFiltered) {
+            catCounts.set(r.category, (catCounts.get(r.category) || 0) + 1);
+        }
+        if (activeCat !== 'all' && !catCounts.has(activeCat)) {
+            activeCat = 'all';
+            stockTransferState.categoryFilter = 'all';
+        }
+
+        const pillBase = "px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer";
+        const pillActive = "bg-indigo-600 text-white shadow-xs";
+        const pillInactive = "bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-indigo-400";
+
+        const pills = [
+            `<button type="button" onclick="window.setStockTransferCategoryFilter('all')"
+                class="${pillBase} ${activeCat === 'all' ? pillActive : pillInactive}">
+                <span>🗂 Усі категорії</span>
+                <span class="px-1.5 py-0.2 rounded-md text-[10px] font-mono ${activeCat === 'all' ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'}">${statusFiltered.length}</span>
+            </button>`
+        ];
+
+        for (const cat of RECOUNT_CATEGORY_ORDER) {
+            const catItems = statusFiltered.filter(r => r.category === cat.key);
+            if (catItems.length === 0) continue;
+            const catBringUnits = catItems.reduce((acc, r) => acc + Number(r.toBring || 0), 0);
+            const isAct = activeCat === cat.key;
+            const safeCat = cat.key.replace(/'/g, "\\'");
+
+            pills.push(`
+                <button type="button" onclick="window.setStockTransferCategoryFilter('${safeCat}')"
+                    class="${pillBase} ${isAct ? pillActive : pillInactive}">
+                    <span>${cat.icon} ${cat.key}</span>
+                    <span class="px-1.5 py-0.2 rounded-md text-[10px] font-mono ${isAct ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'}">${catItems.length}</span>
+                    ${catBringUnits > 0 ? `<span class="px-1.5 py-0.2 rounded-md text-[10px] font-mono font-black ${isAct ? 'bg-white text-indigo-700' : 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300'}">+${catBringUnits}</span>` : ''}
+                </button>
+            `);
+        }
+
+        catBar.innerHTML = pills.join('');
+        catBar.classList.remove('hidden');
     }
+
+    const activeCatFilter = stockTransferState.categoryFilter || 'all';
+    const filtered = statusFiltered.filter(r => activeCatFilter === 'all' || r.category === activeCatFilter);
 
     if (filtered.length === 0) {
         tbody.innerHTML = `
@@ -4918,110 +5115,122 @@ window.renderStockTransferComparison = function () {
             </tr>
         `;
     } else {
-        tbody.innerHTML = filtered.map(r => {
-            const isChecked = r.isBring && !stockTransferState.uncheckedKeys.has(r.key);
-            const safeKey = r.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+        const htmlChunks = [];
 
-            let statusTag = '';
-            if (r.isZeroShop) {
-                statusTag = `<span class="px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-[10px] font-black">🔴 0 у маг.</span>`;
-            } else if (r.isBelowNorm) {
-                statusTag = `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-black">🟡 Доповнити</span>`;
-            } else if (r.isBelowMinBring) {
-                statusTag = `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold" title="Дефіцит (${r.neededQty} шт) менший за мінімальний принос (${r.minBringQty} шт)">⏳ Чекає блоку (${r.neededQty}/${r.minBringQty})</span>`;
-            } else if (r.isOutWh) {
-                statusTag = `<span class="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[10px] font-bold">⚪ 0 на складі</span>`;
-            } else {
-                statusTag = `<span class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">🟢 В нормі</span>`;
-            }
+        for (const cat of RECOUNT_CATEGORY_ORDER) {
+            const catRows = filtered.filter(r => r.category === cat.key);
+            if (catRows.length === 0) continue;
 
-            const shopBadgeClass = r.shopQty === 0
-                ? 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800/60'
-                : (r.shopQty < r.targetQty
-                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
-                    : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50');
+            const catBringRows = catRows.filter(r => r.isBring);
+            const catCheckedBringRows = catBringRows.filter(r => !stockTransferState.uncheckedKeys.has(r.key));
+            const isCatAllChecked = catBringRows.length > 0 && catCheckedBringRows.length === catBringRows.length;
+            const catTotalBringUnits = catRows.reduce((acc, r) => acc + Number(r.toBring || 0), 0);
+            const catZeroCount = catRows.filter(r => r.isZeroShop).length;
+            const safeCatKey = cat.key.replace(/'/g, "\\'");
 
-            const blocksBadge = (r.minBringQty > 1 && r.toBring >= r.minBringQty && r.toBring % r.minBringQty === 0)
-                ? `<div class="text-[10px] font-bold text-indigo-500 dark:text-indigo-400 mt-0.5">${r.toBring / r.minBringQty} бл. (по ${r.minBringQty})</div>`
-                : '';
-
-            return `
-                <tr class="hover:bg-gray-50/90 dark:hover:bg-[#252528]/70 transition-colors ${isChecked ? '' : 'opacity-70'}">
+            // Заголовок категорії
+            htmlChunks.push(`
+                <tr class="bg-gray-100/95 dark:bg-[#26262B] border-y border-gray-200 dark:border-gray-700/90">
                     <td class="py-2 px-3 text-center">
-                        ${r.isBring ? `
-                            <input type="checkbox" ${isChecked ? 'checked' : ''}
-                                onchange="window.toggleStockTransferRowCheck('${safeKey}', this.checked)"
+                        ${catBringRows.length > 0 ? `
+                            <input type="checkbox" ${isCatAllChecked ? 'checked' : ''}
+                                title="Обрати / зняти всі позиції категорії «${cat.label}»"
+                                onchange="window.toggleStockTransferCategoryCheck('${safeCatKey}', this.checked)"
                                 class="w-4 h-4 rounded accent-indigo-600 cursor-pointer">
-                        ` : `<span class="text-gray-300 dark:text-gray-700">—</span>`}
+                        ` : `<span class="text-gray-400 text-[10px]">•</span>`}
                     </td>
-                    <td class="py-2 px-3">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            ${statusTag}
-                            <span class="font-extrabold text-gray-900 dark:text-white">${r.title}</span>
-                            ${r.color ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${r.color}</span>` : ''}
-                        </div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400 font-mono mt-0.5 flex items-center gap-2 flex-wrap">
-                            ${r.baseCode ? `<span>Код: <b>${r.baseCode}</b></span>` : ''}
-                            ${r.batchesText ? `<span>• Партія складу: <b class="text-indigo-600 dark:text-indigo-400">${r.batchesText}</b></span>` : ''}
-                            ${r.price > 0 ? `<span>• ${r.price} ₴</span>` : ''}
-                            ${r.isUnconfiguredZeroShop ? `<span class="text-amber-600 dark:text-amber-400 font-sans font-bold">• Норма ще не задана (показано весь залишок складу)</span>` : ''}
-                        </div>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        <span class="inline-block px-2.5 py-1 rounded-lg border font-mono font-black text-xs ${shopBadgeClass}">
-                            ${r.shopQty} шт
-                        </span>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        <div class="inline-flex items-center gap-1 bg-gray-100 dark:bg-[#2C2C2E] p-0.5 rounded-lg border border-gray-200 dark:border-gray-700">
-                            <button type="button" onclick="window.stepInlineStockNorm('${safeKey}', -1)"
-                                class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-gray-600 dark:text-gray-300 hover:bg-gray-200 font-bold text-xs flex items-center justify-center">−</button>
-                            <input type="number" min="0" value="${r.targetQty}"
-                                onchange="window.updateInlineStockNorm('${safeKey}', this.value)"
-                                onwheel="this.blur()" onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();"
-                                class="no-spin w-11 text-center font-mono font-black text-xs bg-transparent outline-none text-gray-900 dark:text-white">
-                            <button type="button" onclick="window.stepInlineStockNorm('${safeKey}', 1)"
-                                class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-gray-600 dark:text-gray-300 hover:bg-gray-200 font-bold text-xs flex items-center justify-center">+</button>
-                        </div>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        <div class="inline-flex items-center gap-1 bg-purple-50/70 dark:bg-purple-950/25 p-0.5 rounded-lg border border-purple-200/80 dark:border-purple-800/60" title="Мінімальна кількість / розмір блоку для приносу">
-                            <button type="button" onclick="window.stepInlineStockMinBring('${safeKey}', -1)"
-                                class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-purple-700 dark:text-purple-300 hover:bg-purple-100 font-bold text-xs flex items-center justify-center">−</button>
-                            <input type="number" min="1" value="${r.minBringQty}"
-                                onchange="window.updateInlineStockMinBring('${safeKey}', this.value)"
-                                onwheel="this.blur()" onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();"
-                                class="no-spin w-10 text-center font-mono font-black text-xs bg-transparent outline-none text-purple-900 dark:text-purple-200">
-                            <button type="button" onclick="window.stepInlineStockMinBring('${safeKey}', 1)"
-                                class="w-6 h-6 rounded-md bg-white dark:bg-[#1C1C1E] text-purple-700 dark:text-purple-300 hover:bg-purple-100 font-bold text-xs flex items-center justify-center">+</button>
-                        </div>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        <span class="font-mono font-extrabold text-xs ${r.whQty > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-gray-400'}">
-                            ${r.whQty} шт
-                        </span>
-                    </td>
-                    <td class="py-2 px-3 text-center">
-                        ${r.toBring > 0 ? `
-                            <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 text-white font-mono font-black text-xs shadow-xs">
-                                <span>+${r.toBring} шт</span>
+                    <td colspan="7" class="py-2 px-3">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-sm">${cat.icon}</span>
+                                <span class="font-black text-xs uppercase tracking-wider text-gray-900 dark:text-white">${cat.label}</span>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-extrabold ${cat.badgeBg}">
+                                    ${catRows.length} поз.
+                                </span>
+                                ${catZeroCount > 0 ? `<span class="px-2 py-0.5 rounded-lg bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 text-[10px] font-black">🔴 0 у маг: ${catZeroCount}</span>` : ''}
                             </div>
-                            ${blocksBadge}
-                        ` : `
-                            <span class="text-[11px] text-gray-400 font-medium">0 шт</span>
-                            ${r.isBelowMinBring ? `<div class="text-[9px] text-blue-500 dark:text-blue-400 font-semibold mt-0.5">дефіцит ${r.neededQty} &lt; ${r.minBringQty}</div>` : ''}
-                        `}
-                    </td>
-                    <td class="py-2 px-2 text-center">
-                        <button type="button" onclick="window.ignoreStockProductKey('${safeKey}')"
-                            title="Більше не враховувати цей товар (додати в ігнор)"
-                            class="w-7 h-7 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/40 text-gray-400 hover:text-rose-600 transition-colors text-xs">
-                            🚫
-                        </button>
+                            ${catTotalBringUnits > 0 ? `
+                                <span class="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white font-mono text-[11px] font-black shadow-2xs">
+                                    👉 Принести: +${catTotalBringUnits} шт
+                                </span>
+                            ` : ''}
+                        </div>
                     </td>
                 </tr>
-            `;
-        }).join('');
+            `);
+
+            if (cat.key === 'Міні-блоки') {
+                // Додатковий поділ усередині Міні-блоків на BLENDS, DELIA, TEREA, LEVIA, Інші
+                for (const sub of MINIBLOCK_SUBBRAND_ORDER) {
+                    const subRows = catRows.filter(r => (r.subBrand || 'Інші') === sub.key);
+                    if (subRows.length === 0) continue;
+
+                    subRows.sort((a, b) => {
+                        if (a.packNum !== b.packNum) return a.packNum - b.packNum;
+                        if (a.isZeroShop !== b.isZeroShop) return a.isZeroShop ? -1 : 1;
+                        if (a.isBring !== b.isBring) return a.isBring ? -1 : 1;
+                        return String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                    });
+
+                    const subBringRows = subRows.filter(r => r.isBring);
+                    const subCheckedRows = subBringRows.filter(r => !stockTransferState.uncheckedKeys.has(r.key));
+                    const isSubAllChecked = subBringRows.length > 0 && subCheckedRows.length === subBringRows.length;
+                    const subTotalBringUnits = subRows.reduce((acc, r) => acc + Number(r.toBring || 0), 0);
+                    const count3p = subRows.filter(r => r.packNum === 3).length;
+                    const count5p = subRows.filter(r => r.packNum === 5).length;
+                    const safeSubKey = sub.key.replace(/'/g, "\\'");
+
+                    htmlChunks.push(`
+                        <tr class="${sub.headerClass} border-y">
+                            <td class="py-1.5 px-3 text-center">
+                                ${subBringRows.length > 0 ? `
+                                    <input type="checkbox" ${isSubAllChecked ? 'checked' : ''}
+                                        title="Обрати / зняти підгрупу «${sub.label}»"
+                                        onchange="window.toggleStockTransferSubBrandCheck('${safeSubKey}', this.checked)"
+                                        class="w-3.5 h-3.5 rounded accent-purple-600 cursor-pointer">
+                                ` : ''}
+                            </td>
+                            <td colspan="7" class="py-1.5 px-3">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs pl-2">↳ ${sub.icon}</span>
+                                        <span class="font-extrabold text-[11px] uppercase tracking-wide">${sub.label}</span>
+                                        <span class="px-1.5 py-0.5 rounded bg-white/70 dark:bg-black/30 text-[10px] font-mono font-bold">${subRows.length} поз.</span>
+                                        ${count3p > 0 ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-black">3 пач: ${count3p}</span>` : ''}
+                                        ${count5p > 0 ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">5 пач: ${count5p}</span>` : ''}
+                                    </div>
+                                    ${subTotalBringUnits > 0 ? `
+                                        <span class="px-2 py-0.5 rounded-md bg-purple-600 text-white font-mono text-[10px] font-black">
+                                            +${subTotalBringUnits} шт
+                                        </span>
+                                    ` : ''}
+                                </div>
+                            </td>
+                        </tr>
+                    `);
+
+                    for (const r of subRows) {
+                        htmlChunks.push(renderStockTransferRowHtml(r));
+                    }
+                }
+            } else {
+                const sortedCatRows = [...catRows].sort((a, b) => {
+                    if (activeFilter === 'all') {
+                        return String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                    }
+                    if (a.isZeroShop !== b.isZeroShop) return a.isZeroShop ? -1 : 1;
+                    if (a.isBring !== b.isBring) return a.isBring ? -1 : 1;
+                    if (a.isOutWh !== b.isOutWh) return a.isOutWh ? -1 : 1;
+                    return String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                });
+
+                for (const r of sortedCatRows) {
+                    htmlChunks.push(renderStockTransferRowHtml(r));
+                }
+            }
+        }
+
+        tbody.innerHTML = htmlChunks.join('');
     }
 
     updateStockTransferSummaryBar();
@@ -5341,10 +5550,16 @@ window.renderStockNormsCatalog = function () {
     const settings = getStoreStockTransferSettings();
     const searchVal = (document.getElementById('normsCatalogSearchInput')?.value || '').trim().toLowerCase();
 
-    const validNorms = (settings.norms || []).filter(n => !isStockItemIgnoredClient(n, settings));
+    const validNorms = (settings.norms || [])
+        .filter(n => !isStockItemIgnoredClient(n, settings))
+        .map(n => {
+            const cls = classifyRecountProduct(n.title);
+            return { ...n, ...cls };
+        });
+
     const filtered = validNorms.filter(n => {
         if (!searchVal) return true;
-        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''}`.toLowerCase();
+        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''} ${n.category || ''} ${n.subBrand || ''}`.toLowerCase();
         return hay.includes(searchVal);
     });
 
@@ -5361,13 +5576,16 @@ window.renderStockNormsCatalog = function () {
         return;
     }
 
-    tbody.innerHTML = filtered.map(n => {
+    const renderNormRow = (n) => {
         const safeKey = n.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
         const minBringVal = Math.max(1, Number(n.minBringQty || settings.defaultMinBring || 1));
+        const packBadge = n.isMiniBlock && n.packLabel
+            ? `<span class="mr-1 px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-black">${n.packLabel}</span>`
+            : '';
         return `
             <tr class="hover:bg-gray-50 dark:hover:bg-[#252528]/60 transition-colors">
                 <td class="py-2 px-3">
-                    <span class="font-bold text-gray-900 dark:text-white">${n.title}</span>
+                    ${packBadge}<span class="font-bold text-gray-900 dark:text-white">${n.title}</span>
                     ${n.color ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${n.color}</span>` : ''}
                 </td>
                 <td class="py-2 px-3 font-mono text-[11px] text-gray-500">${n.baseCode || '—'}</td>
@@ -5393,7 +5611,46 @@ window.renderStockNormsCatalog = function () {
                 </td>
             </tr>
         `;
-    }).join('');
+    };
+
+    const chunks = [];
+    for (const cat of RECOUNT_CATEGORY_ORDER) {
+        const catItems = filtered.filter(n => n.category === cat.key);
+        if (catItems.length === 0) continue;
+
+        chunks.push(`
+            <tr class="bg-gray-100/90 dark:bg-[#26262B] border-y border-gray-200 dark:border-gray-700">
+                <td colspan="6" class="py-1.5 px-3">
+                    <div class="flex items-center gap-2">
+                        <span>${cat.icon}</span>
+                        <span class="font-black text-xs uppercase tracking-wider text-gray-900 dark:text-white">${cat.label}</span>
+                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-extrabold ${cat.badgeBg}">${catItems.length} поз.</span>
+                    </div>
+                </td>
+            </tr>
+        `);
+
+        if (cat.key === 'Міні-блоки') {
+            for (const sub of MINIBLOCK_SUBBRAND_ORDER) {
+                const subItems = catItems
+                    .filter(n => (n.subBrand || 'Інші') === sub.key)
+                    .sort((a, b) => (a.packNum - b.packNum) || String(a.title || '').localeCompare(String(b.title || ''), 'uk'));
+                if (subItems.length === 0) continue;
+                chunks.push(`
+                    <tr class="${sub.headerClass} border-y">
+                        <td colspan="6" class="py-1 px-4 text-[11px] font-extrabold">
+                            ↳ ${sub.icon} ${sub.label} (${subItems.length} поз.)
+                        </td>
+                    </tr>
+                `);
+                for (const n of subItems) chunks.push(renderNormRow(n));
+            }
+        } else {
+            for (const n of catItems) chunks.push(renderNormRow(n));
+        }
+    }
+
+    tbody.innerHTML = chunks.join('');
 };
 
 window.applyBulkStockNorm = async function () {
@@ -5410,7 +5667,8 @@ window.applyBulkStockNorm = async function () {
     const validNorms = (settings.norms || []).filter(n => !isStockItemIgnoredClient(n, settings));
     const matching = validNorms.filter(n => {
         if (!searchVal) return true;
-        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''}`.toLowerCase();
+        const cls = classifyRecountProduct(n.title);
+        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''} ${cls.category || ''} ${cls.subBrand || ''}`.toLowerCase();
         return hay.includes(searchVal);
     });
 
@@ -5463,7 +5721,8 @@ window.applyBulkStockMinBring = async function () {
     const validNorms = (settings.norms || []).filter(n => !isStockItemIgnoredClient(n, settings));
     const matching = validNorms.filter(n => {
         if (!searchVal) return true;
-        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''}`.toLowerCase();
+        const cls = classifyRecountProduct(n.title);
+        const hay = `${n.title || ''} ${n.color || ''} ${n.baseCode || ''} ${cls.category || ''} ${cls.subBrand || ''}`.toLowerCase();
         return hay.includes(searchVal);
     });
 
@@ -5537,7 +5796,7 @@ function cleanClientProductTitle(title, groupName, color) {
         .replace(/[,\s]+$/g, '')
         .trim();
 
-    if (groupName && groupName !== 'Девайси' && groupName !== 'Інше' && groupName !== 'HEETS / FIIT') {
+    if (groupName && !['Девайси', 'Аксесуари / Інше', 'Інше', 'HEETS / FIIT / BONDS', 'HEETS / FIIT', 'Міні-блоки'].includes(groupName)) {
         const re = new RegExp(`^${groupName}\\s+`, 'i');
         s = s.replace(re, '').trim();
     }
@@ -5556,27 +5815,40 @@ window.copyStockTransferList = async function () {
     const showBatches = Boolean(document.getElementById('chkStockTelegramShowBatches')?.checked);
     const totalUnits = items.reduce((acc, r) => acc + Number(r.toBring || 0), 0);
 
-    const groups = new Map();
-    for (const r of items) {
-        const g = detectClientProductGroup(r.title);
-        if (!groups.has(g)) groups.set(g, []);
-        groups.get(g).push(r);
-    }
+    const formatItemLine = (r, stripBrand) => {
+        const icon = r.shopQty === 0 ? '🔴' : '▫️';
+        const shortName = cleanClientProductTitle(r.title, stripBrand, r.color);
+        const minBring = Math.max(1, Number(r.minBringQty || 1));
+        const blocksStr = (minBring > 1 && r.toBring >= minBring && r.toBring % minBring === 0)
+            ? ` (${r.toBring / minBring} бл.)`
+            : '';
+        const batchStr = (showBatches && r.batchesText) ? ` [${r.batchesText}]` : '';
+        return `${icon} ${shortName} — ${r.toBring} шт${blocksStr}${batchStr}`;
+    };
 
     const blocks = [];
-    for (const [groupName, groupItems] of groups.entries()) {
-        const groupUnits = groupItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
-        const lines = groupItems.map(r => {
-            const icon = r.shopQty === 0 ? '🔴' : '▫️';
-            const shortName = cleanClientProductTitle(r.title, groupName, r.color);
-            const minBring = Math.max(1, Number(r.minBringQty || 1));
-            const blocksStr = (minBring > 1 && r.toBring >= minBring && r.toBring % minBring === 0)
-                ? ` (${r.toBring / minBring} бл.)`
-                : '';
-            const batchStr = (showBatches && r.batchesText) ? ` [${r.batchesText}]` : '';
-            return `${icon} ${shortName} — ${r.toBring} шт${blocksStr}${batchStr}`;
-        });
-        blocks.push(`📦 ${groupName} (${groupUnits} шт):\n` + lines.join('\n'));
+    for (const cat of RECOUNT_CATEGORY_ORDER) {
+        const catItems = items.filter(r => (r.category || classifyRecountProduct(r.title).category) === cat.key);
+        if (catItems.length === 0) continue;
+
+        const catUnits = catItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
+
+        if (cat.key === 'Міні-блоки') {
+            const subBlocks = [];
+            for (const sub of MINIBLOCK_SUBBRAND_ORDER) {
+                const subItems = catItems
+                    .filter(r => ((r.subBrand || classifyRecountProduct(r.title).subBrand || 'Інші') === sub.key))
+                    .sort((a, b) => (a.packNum || 9) - (b.packNum || 9));
+                if (subItems.length === 0) continue;
+                const subUnits = subItems.reduce((acc, x) => acc + Number(x.toBring || 0), 0);
+                const subLines = subItems.map(r => formatItemLine(r, sub.key));
+                subBlocks.push(`  ${sub.icon} ${sub.label} (${subUnits} шт):\n` + subLines.map(l => `  ${l}`).join('\n'));
+            }
+            blocks.push(`${cat.icon} ${cat.label} (${catUnits} шт):\n` + subBlocks.join('\n'));
+        } else {
+            const lines = catItems.map(r => formatItemLine(r, cat.key));
+            blocks.push(`${cat.icon} ${cat.label} (${catUnits} шт):\n` + lines.join('\n'));
+        }
     }
 
     const text = `🚚 Поповнення зі складу (${items.length} поз. • ${totalUnits} шт)\n\n` + blocks.join('\n\n');
