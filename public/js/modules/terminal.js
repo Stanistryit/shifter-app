@@ -2889,12 +2889,41 @@ function getCashDraftKey() {
     return `shifter_cash_draft_${storeId}`;
 }
 
+function parseCashCalculatorValue(raw) {
+    if (raw === null || raw === undefined) return 0;
+    const str = String(raw).replace(/,/g, '.').replace(/\s+/g, '');
+    if (!str) return 0;
+    const tokens = str.match(/[+-]?\d+(?:\.\d+)?/g);
+    if (!tokens || tokens.length === 0) return 0;
+    const sum = tokens.reduce((acc, tok) => acc + (parseFloat(tok) || 0), 0);
+    return Math.max(0, Math.round(sum * 100) / 100);
+}
+
+window.applyEncashCalculatorResult = function () {
+    const input = document.getElementById('termEncashTargetInput');
+    if (!input) return;
+    const val = parseCashCalculatorValue(input.value);
+    input.value = val > 0 ? String(val) : '';
+    window.calculateCashTotals();
+};
+
+window.handleEncashTargetKeydown = function (e) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        return;
+    }
+    if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        window.applyEncashCalculatorResult();
+    }
+};
+
 function saveCashDraft() {
     try {
         const encashTarget = document.getElementById('termEncashTargetInput')?.value || '';
         const hasBills = Object.values(terminalState.denominationsCount || {}).some(c => Number(c) > 0);
         const hasExpected = (terminalState.expectedAmounts || []).some(r => Number(r.amount) > 0 || (r.label && r.label !== 'X-звіт за сьогодні')) || (terminalState.expectedAmounts || []).length > 1;
-        const hasEncashTarget = Number(encashTarget) > 0;
+        const hasEncashTarget = parseCashCalculatorValue(encashTarget) > 0;
 
         const hasDraftData = hasBills || hasExpected || hasEncashTarget;
         const draftBadge = document.getElementById('termCashDraftBadge');
@@ -3133,7 +3162,22 @@ window.calculateCashTotals = function () {
     } else {
         // 2) Якщо це Інкасація — рахуємо прогрес від цільової суми до збору та виділяємо різницю
         const targetInput = document.getElementById('termEncashTargetInput');
-        const target = parseFloat(targetInput?.value) || 0;
+        const rawTargetStr = String(targetInput?.value || '').trim();
+        const target = parseCashCalculatorValue(rawTargetStr);
+
+        const calcHintBadge = document.getElementById('termEncashCalcHintBadge');
+        const staticLabel = document.getElementById('termEncashTargetStaticLabel');
+        const isExpression = /[+-]/.test(rawTargetStr.replace(/^[+-]/, ''));
+        if (calcHintBadge) {
+            if (isExpression && target > 0) {
+                calcHintBadge.innerText = `🧮 = ${target.toLocaleString('uk-UA')} грн`;
+                calcHintBadge.classList.remove('hidden');
+                if (staticLabel) staticLabel.classList.add('hidden');
+            } else {
+                calcHintBadge.classList.add('hidden');
+                if (staticLabel) staticLabel.classList.remove('hidden');
+            }
+        }
 
         const targetDisplay = document.getElementById('termEncashTargetDisplay');
         if (targetDisplay) targetDisplay.innerText = `${target.toLocaleString('uk-UA')} грн`;
@@ -3227,7 +3271,11 @@ function renderExpectedRows() {
     container.innerHTML = terminalState.expectedAmounts.map((row, idx) => `
         <div class="flex items-center gap-1.5">
             <input type="text" value="${row.label}" oninput="window.updateExpectedRowLabel(${row.id}, this.value)" placeholder="Напр.: X-звіт або Розмін" class="flex-1 p-1 text-[11px] bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg outline-none font-medium">
-            <input type="number" min="0" value="${row.amount || ''}" oninput="window.updateExpectedRowAmount(${row.id}, this.value)" onwheel="this.blur()" onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();" placeholder="Сума (грн)" class="no-spin w-28 p-1 text-right text-[11px] font-mono font-bold bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg outline-none">
+            <input type="text" inputmode="decimal" value="${row.rawExpr !== undefined ? row.rawExpr : (row.amount || '')}"
+                oninput="window.updateExpectedRowAmount(${row.id}, this.value)"
+                onblur="window.finalizeExpectedRowAmount(${row.id}, this)"
+                onkeydown="if(event.key==='Enter'||event.key==='='){event.preventDefault();window.finalizeExpectedRowAmount(${row.id}, this);}"
+                placeholder="Сума (111+222)" class="w-28 p-1 text-right text-[11px] font-mono font-bold bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg outline-none">
             ${terminalState.expectedAmounts.length > 1 ? `
                 <button onclick="window.removeExpectedAmountRow(${row.id})" class="text-red-500 hover:text-red-700 px-1 text-xs font-bold">✕</button>
             ` : ''}
@@ -3262,7 +3310,20 @@ window.updateExpectedRowLabel = function (id, val) {
 
 window.updateExpectedRowAmount = function (id, val) {
     const r = terminalState.expectedAmounts.find(x => x.id === id);
-    if (r) r.amount = parseFloat(val) || 0;
+    if (r) {
+        r.rawExpr = val;
+        r.amount = parseCashCalculatorValue(val);
+    }
+    calculateCashTotals();
+};
+
+window.finalizeExpectedRowAmount = function (id, inputEl) {
+    const r = terminalState.expectedAmounts.find(x => x.id === id);
+    if (!r) return;
+    const sum = parseCashCalculatorValue(inputEl ? inputEl.value : r.rawExpr);
+    r.amount = sum;
+    delete r.rawExpr;
+    if (inputEl) inputEl.value = sum > 0 ? String(sum) : '';
     calculateCashTotals();
 };
 
@@ -3325,7 +3386,7 @@ window.submitCashCount = async function () {
         expectedAmounts = terminalState.expectedAmounts;
     } else {
         const targetInput = document.getElementById('termEncashTargetInput');
-        const targetVal = parseFloat(targetInput?.value) || 0;
+        const targetVal = parseCashCalculatorValue(targetInput?.value);
         totalExpected = targetVal;
         difference = targetVal > 0 ? (totalCounted - targetVal) : 0;
         expectedAmounts = targetVal > 0 ? [{ id: 1, label: 'Ціль інкасації', amount: targetVal }] : [];

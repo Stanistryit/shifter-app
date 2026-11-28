@@ -522,15 +522,21 @@
                             class="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1">
                             <span>🎯</span> <span>Скільки треба зібрати:</span>
                         </label>
-                        <span class="text-[10px] text-purple-600 dark:text-purple-400 font-bold">Ціль інкасації</span>
+                        <button type="button" id="termEncashCalcHintBadge" onclick="window.applyEncashCalculatorResult()"
+                            title="Натисніть або клавішу Enter / =, щоб згорнути суму в підсумкове число"
+                            class="hidden text-[10px] px-2 py-0.5 rounded-lg bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-mono font-black hover:bg-purple-200 transition-colors cursor-pointer">
+                            🧮 = 0 грн
+                        </button>
+                        <span id="termEncashTargetStaticLabel" class="text-[10px] text-purple-600 dark:text-purple-400 font-bold">Калькулятор сум (можна через +)</span>
                     </div>
 
                     <div class="relative">
-                        <input type="number" min="0" id="termEncashTargetInput" oninput="window.calculateCashTotals()"
-                            onwheel="this.blur()"
-                            onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown') event.preventDefault();"
-                            placeholder="Введіть суму, наприклад: 15000"
-                            class="no-spin w-full p-2.5 pr-12 text-sm bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500">
+                        <input type="text" inputmode="decimal" id="termEncashTargetInput"
+                            oninput="window.calculateCashTotals()"
+                            onblur="window.applyEncashCalculatorResult()"
+                            onkeydown="window.handleEncashTargetKeydown(event)"
+                            placeholder="Введіть суму або вираз, напр.: 111+222"
+                            class="w-full p-2.5 pr-12 text-sm bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none font-bold font-mono text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500">
                         <span
                             class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">грн</span>
                     </div>
