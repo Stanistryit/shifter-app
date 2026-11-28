@@ -6405,42 +6405,6 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
         return;
     }
 
-    // Допоміжна функція для зведення кількості стіків/товарів за кожною ціною (напр. 180 ₴ vs 185 ₴)
-    const buildPriceSummaryBadgesHtml = (groupItems) => {
-        const byPrice = new Map();
-        for (const it of groupItems) {
-            const p = Number(it.price || 0);
-            if (p <= 0) continue;
-            if (!byPrice.has(p)) {
-                byPrice.set(p, { price: p, count: 0, expected: 0, fact: 0, counted: 0 });
-            }
-            const g = byPrice.get(p);
-            g.count += 1;
-            g.expected += Number(it.expectedQty || 0);
-            if (it.hasCount) {
-                g.counted += 1;
-                g.fact += Number(it.factQty || 0);
-            }
-        }
-        if (byPrice.size === 0) return '';
-        const sortedPrices = Array.from(byPrice.values()).sort((a, b) => a.price - b.price);
-        const isMultiPriceGroup = sortedPrices.length > 1;
-
-        return `<div class="flex items-center gap-1.5 flex-wrap">` +
-            sortedPrices.map(g => {
-                const factPart = g.counted > 0 ? `Факт: <b>${g.fact}</b> / База: <b>${g.expected} шт</b>` : `База: <b>${g.expected} шт</b>`;
-                const pillStyle = isMultiPriceGroup
-                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
-                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700';
-                return `
-                    <span class="px-2 py-0.5 rounded-lg border text-[10px] font-mono ${pillStyle}">
-                        💰 По <b>${g.price} ₴</b> (${g.count} поз.): ${factPart}
-                    </span>
-                `;
-            }).join('') +
-            `</div>`;
-    };
-
     const renderItemRow = (item) => {
         const safeKey = item.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
         const shortTitle = cleanClientProductTitle(item.title, item.isMiniBlock ? item.subBrand : item.category, '');
@@ -6542,8 +6506,6 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
             catStatusHtml = `<span class="px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[11px] font-bold">⏳ Пораховано ${catCounted.length}/${catItems.length}</span>`;
         }
 
-        const catPriceSummaryHtml = buildPriceSummaryBadgesHtml(catItems);
-
         if (catMeta.key === 'Міні-блоки') {
             // Спеціальне розділення всередині Міні-блоків: BLENDS, DELIA, TEREA (та поділ 3 пач / 5 пач)
             const subBlocksHtml = [];
@@ -6562,7 +6524,6 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
                 const subCounted = subItems.filter(x => x.hasCount);
                 const subFact = subCounted.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
                 const subMismatch = subCounted.some(x => x.diff !== 0);
-                const subPriceSummaryHtml = buildPriceSummaryBadgesHtml(subItems);
 
                 // Групуємо за розміром міні-блоку (3 пач. / 5 пач. / Інші) всередині бренду
                 const packGroups = new Map();
@@ -6588,24 +6549,21 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
                 subBlocksHtml.push(`
                     <div class="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
-                        <div class="px-3 py-2 border-b ${subMeta.headerClass} space-y-1.5">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-sm">${subMeta.icon}</span>
-                                    <span class="text-xs font-black uppercase tracking-wider">${subMeta.label}</span>
-                                    <span class="text-[11px] font-mono opacity-80">(${subItems.length} поз. • Факт: <b>${subFact}</b> / База: <b>${subExpected} шт</b>)</span>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    ${subCounted.length === subItems.length && !subMismatch
-                                        ? `<span class="text-[10px] font-black text-emerald-700 dark:text-emerald-300">🟢 Йдуть</span>`
-                                        : ''}
-                                    <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки', '${subMeta.key}')"
-                                        class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-[#1C1C1E] hover:bg-emerald-50 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[10px] font-bold transition-colors">
-                                        ✓ Все сходиться (${subMeta.key})
-                                    </button>
-                                </div>
+                        <div class="px-3 py-2 border-b ${subMeta.headerClass} flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm">${subMeta.icon}</span>
+                                <span class="text-xs font-black uppercase tracking-wider">${subMeta.label}</span>
+                                <span class="text-[11px] font-mono opacity-80">(${subItems.length} поз. • Факт: <b>${subFact}</b> / База: <b>${subExpected} шт</b>)</span>
                             </div>
-                            ${subPriceSummaryHtml}
+                            <div class="flex items-center gap-2">
+                                ${subCounted.length === subItems.length && !subMismatch
+                                    ? `<span class="text-[10px] font-black text-emerald-700 dark:text-emerald-300">🟢 Йдуть</span>`
+                                    : ''}
+                                <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки', '${subMeta.key}')"
+                                    class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-[#1C1C1E] hover:bg-emerald-50 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[10px] font-bold transition-colors">
+                                    ✓ Все сходиться (${subMeta.key})
+                                </button>
+                            </div>
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
@@ -6628,20 +6586,17 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
             sectionsHtml.push(`
                 <div class="rounded-2xl border-2 border-purple-200/80 dark:border-purple-900/50 overflow-hidden bg-purple-50/20 dark:bg-purple-950/10 p-3 space-y-3">
-                    <div class="space-y-1.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-base">${catMeta.icon}</span>
-                                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
-                                ${catStatusHtml}
-                            </div>
-                            <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки')"
-                                class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
-                                ✓ Усі міні-блоки сходяться
-                            </button>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-base">${catMeta.icon}</span>
+                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                            ${catStatusHtml}
                         </div>
-                        ${catPriceSummaryHtml}
+                        <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки')"
+                            class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
+                            ✓ Усі міні-блоки сходяться
+                        </button>
                     </div>
                     <div class="space-y-2.5">
                         ${subBlocksHtml.join('')}
@@ -6658,20 +6613,17 @@ window.renderStockRecountView = function (preserveFocusKey = null) {
 
             sectionsHtml.push(`
                 <div class="rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
-                    <div class="px-3.5 py-2.5 bg-gray-50/90 dark:bg-[#242426] border-b border-gray-200/80 dark:border-gray-800 space-y-1.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-base">${catMeta.icon}</span>
-                                <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
-                                ${catStatusHtml}
-                            </div>
-                            <button type="button" onclick="window.fillEmptyRecountWithExpected('${catMeta.key}')"
-                                class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-700 dark:text-gray-200 hover:text-emerald-700 border border-gray-200 dark:border-gray-700 text-[11px] font-extrabold transition-colors shadow-2xs">
-                                ✓ Все сходиться (${catMeta.key})
-                            </button>
+                    <div class="px-3.5 py-2.5 bg-gray-50/90 dark:bg-[#242426] border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-base">${catMeta.icon}</span>
+                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                            ${catStatusHtml}
                         </div>
-                        ${catPriceSummaryHtml}
+                        <button type="button" onclick="window.fillEmptyRecountWithExpected('${catMeta.key}')"
+                            class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-700 dark:text-gray-200 hover:text-emerald-700 border border-gray-200 dark:border-gray-700 text-[11px] font-extrabold transition-colors shadow-2xs">
+                            ✓ Все сходиться (${catMeta.key})
+                        </button>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -6700,21 +6652,6 @@ function buildStockRecountSummaryText() {
     const items = getRecountNormalizedItems();
     if (items.length === 0) return '';
 
-    const formatPriceSplitText = (groupItems) => {
-        const byPrice = new Map();
-        for (const it of groupItems) {
-            const p = Number(it.price || 0);
-            if (p <= 0) continue;
-            const qty = it.hasCount ? Number(it.factQty || 0) : Number(it.expectedQty || 0);
-            byPrice.set(p, (byPrice.get(p) || 0) + qty);
-        }
-        if (byPrice.size <= 1) return '';
-        const parts = Array.from(byPrice.entries())
-            .sort((a, b) => a[0] - b[0])
-            .map(([price, qty]) => `по ${price}₴: ${qty} шт`);
-        return ` [${parts.join(', ')}]`;
-    };
-
     const lines = [];
     const discrepancies = [];
 
@@ -6731,14 +6668,13 @@ function buildStockRecountSummaryText() {
                 const subExp = subItems.reduce((acc, x) => acc + x.expectedQty, 0);
                 const subFact = subItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
                 const subDiffs = subItems.filter(x => x.hasCount && x.diff !== 0);
-                const priceSplit = formatPriceSplitText(subItems);
 
                 if (subDiffs.length === 0) {
-                    subSummaries.push(`${subMeta.key} (${subFact} шт ✅${priceSplit})`);
+                    subSummaries.push(`${subMeta.key} (${subFact} шт ✅)`);
                 } else {
                     const diffSum = subFact - subExp;
                     const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
-                    subSummaries.push(`${subMeta.key} (${subFact}/${subExp} шт ⚠️ ${sign}${priceSplit})`);
+                    subSummaries.push(`${subMeta.key} (${subFact}/${subExp} шт ⚠️ ${sign})`);
                     subDiffs.forEach(d => {
                         const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
                         const pTag = d.price > 0 ? ` (${d.price} ₴)` : '';
@@ -6753,14 +6689,13 @@ function buildStockRecountSummaryText() {
             const catExp = catItems.reduce((acc, x) => acc + x.expectedQty, 0);
             const catFact = catItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
             const catDiffs = catItems.filter(x => x.hasCount && x.diff !== 0);
-            const priceSplit = formatPriceSplitText(catItems);
 
             if (catDiffs.length === 0) {
-                lines.push(`${catMeta.icon} ${catMeta.key}: йдуть (${catFact} шт ✅${priceSplit})`);
+                lines.push(`${catMeta.icon} ${catMeta.key}: йдуть (${catFact} шт ✅)`);
             } else {
                 const diffSum = catFact - catExp;
                 const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
-                lines.push(`${catMeta.icon} ${catMeta.key}: ${catFact}/${catExp} шт (⚠️ ${sign} шт${priceSplit})`);
+                lines.push(`${catMeta.icon} ${catMeta.key}: ${catFact}/${catExp} шт (⚠️ ${sign} шт)`);
                 catDiffs.forEach(d => {
                     const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
                     const pTag = d.price > 0 ? ` (${d.price} ₴)` : '';
