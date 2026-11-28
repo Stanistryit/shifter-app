@@ -1213,6 +1213,7 @@ function detectProductGroup(title) {
     const u = String(title || '').toUpperCase();
     if (u.includes('TEREA')) return 'TEREA';
     if (u.includes('DELIA')) return 'DELIA';
+    if (u.includes('LEVIA')) return 'LEVIA';
     if (u.includes('BLENDS')) return 'BLENDS';
     if (u.includes('ZYN')) return 'ZYN';
     if (u.includes('BONDS')) return 'BONDS';
@@ -1231,6 +1232,7 @@ function cleanProductTitleForTelegram(title, groupName, color) {
         .replace(/нік\.?\s*под\.?/gi, '')
         .replace(/\bн\.п\.?/gi, '')
         .replace(/Мініблок\s*3\s*п\.?/gi, 'Мініблок 3п')
+        .replace(/Мініблок\s*5\s*п\.?/gi, 'Мініблок 5п')
         .replace(/\s+/g, ' ')
         .replace(/[,\s]+$/g, '')
         .trim();

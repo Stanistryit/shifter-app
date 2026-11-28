@@ -4404,7 +4404,7 @@ function isStockItemIgnoredClient(item, settings) {
     return false;
 }
 
-window.openStockTransferModal = function () {
+window.openStockTransferModal = function (initialTab = null) {
     triggerHaptic();
     const modal = document.getElementById('termStockTransferModal');
     if (!modal) return;
@@ -4412,6 +4412,7 @@ window.openStockTransferModal = function () {
     if (!stockTransferState.shopData && !stockTransferState.whData) {
         loadStockTransferCache();
     }
+    loadStockRecountCache();
 
     populateAuthorSelects(terminalState.terminalData?.storeEmployees || []);
     const transferSelect = document.getElementById('termStockTransferAuthorSelect');
@@ -4426,7 +4427,8 @@ window.openStockTransferModal = function () {
     if (badge) badge.innerText = (settings.norms || []).length;
 
     modal.classList.remove('hidden');
-    window.switchStockTransferTab(stockTransferState.activeTab || 'compare');
+    const targetTab = initialTab || stockTransferState.activeTab || 'compare';
+    window.switchStockTransferTab(targetTab);
     updateStockDropZoneUI();
     window.renderStockTransferComparison();
 };
@@ -4437,32 +4439,50 @@ window.closeStockTransferModal = function () {
 };
 
 window.switchStockTransferTab = function (tab) {
-    stockTransferState.activeTab = tab === 'settings' ? 'settings' : 'compare';
+    stockTransferState.activeTab = ['compare', 'recount', 'settings'].includes(tab) ? tab : 'compare';
 
     const tabCompare = document.getElementById('stockTransferTabCompare');
+    const tabRecount = document.getElementById('stockTransferTabRecount');
     const tabSettings = document.getElementById('stockTransferTabSettings');
     const btnCompare = document.getElementById('btnStockTransferTabCompare');
+    const btnRecount = document.getElementById('btnStockTransferTabRecount');
     const btnSettings = document.getElementById('btnStockTransferTabSettings');
+    const footerCompare = document.getElementById('stockTransferFooterCompare');
+    const footerRecount = document.getElementById('stockTransferFooterRecount');
+
+    const activeBtnClass = "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-indigo-600 dark:text-indigo-400 shadow-2xs";
+    const activeRecountBtnClass = "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-emerald-600 dark:text-emerald-400 shadow-2xs";
+    const inactiveBtnClass = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
+
+    tabCompare?.classList.add('hidden');
+    tabRecount?.classList.add('hidden');
+    tabSettings?.classList.add('hidden');
+    if (btnCompare) btnCompare.className = inactiveBtnClass;
+    if (btnRecount) btnRecount.className = inactiveBtnClass;
+    if (btnSettings) btnSettings.className = inactiveBtnClass;
 
     if (stockTransferState.activeTab === 'compare') {
         tabCompare?.classList.remove('hidden');
-        tabSettings?.classList.add('hidden');
-        if (btnCompare) {
-            btnCompare.className = "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-indigo-600 dark:text-indigo-400 shadow-2xs";
-        }
-        if (btnSettings) {
-            btnSettings.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
-        }
+        footerCompare?.classList.remove('hidden');
+        footerRecount?.classList.add('hidden');
+        if (btnCompare) btnCompare.className = activeBtnClass;
         window.renderStockTransferComparison();
+    } else if (stockTransferState.activeTab === 'recount') {
+        tabRecount?.classList.remove('hidden');
+        footerCompare?.classList.add('hidden');
+        footerRecount?.classList.remove('hidden');
+        if (btnRecount) btnRecount.className = activeRecountBtnClass;
+        // Якщо у вкладці перерахунку ще немає свого файлу, але в "Порівнянні" вже завантажено файл Магазину — підхоплюємо його
+        if (!stockRecountState.fileData && stockTransferState.shopData) {
+            stockRecountState.fileData = stockTransferState.shopData;
+            saveStockRecountCache();
+        }
+        window.renderStockRecountView();
     } else {
-        tabCompare?.classList.add('hidden');
         tabSettings?.classList.remove('hidden');
-        if (btnSettings) {
-            btnSettings.className = "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-indigo-600 dark:text-indigo-400 shadow-2xs";
-        }
-        if (btnCompare) {
-            btnCompare.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200";
-        }
+        footerCompare?.classList.remove('hidden');
+        footerRecount?.classList.add('hidden');
+        if (btnSettings) btnSettings.className = activeBtnClass;
         renderStockSettingsTab();
     }
 };
@@ -5493,6 +5513,7 @@ function detectClientProductGroup(title) {
     const u = String(title || '').toUpperCase();
     if (u.includes('TEREA')) return 'TEREA';
     if (u.includes('DELIA')) return 'DELIA';
+    if (u.includes('LEVIA')) return 'LEVIA';
     if (u.includes('BLENDS')) return 'BLENDS';
     if (u.includes('ZYN')) return 'ZYN';
     if (u.includes('BONDS')) return 'BONDS';
@@ -5511,6 +5532,7 @@ function cleanClientProductTitle(title, groupName, color) {
         .replace(/нік\.?\s*под\.?/gi, '')
         .replace(/\bн\.п\.?/gi, '')
         .replace(/Мініблок\s*3\s*п\.?/gi, 'Мініблок 3п')
+        .replace(/Мініблок\s*5\s*п\.?/gi, 'Мініблок 5п')
         .replace(/\s+/g, ' ')
         .replace(/[,\s]+$/g, '')
         .trim();
@@ -5609,5 +5631,784 @@ window.sendStockTransferToTelegram = async function () {
         showToast("Помилка відправки в Telegram", "error");
     } finally {
         if (btn) btn.disabled = false;
+    }
+};
+
+// =========================================================================
+// 21. ПЕРЕРАХУНОК СКЛАДУ ПО 1 EXCEL-ФАЙЛУ (РОЗПОДІЛ ПО КАТЕГОРІЯХ ТА МІНІ-БЛОКАХ)
+// =========================================================================
+
+let stockRecountState = {
+    fileData: null,         // { fileName, warehouseName, items, ignoredCount }
+    activeCategory: 'all',  // 'all' | 'diff' | categoryKey
+    countsMap: {}           // { [itemKey]: number }
+};
+
+const RECOUNT_CATEGORY_ORDER = [
+    { key: 'Девайси', label: 'Девайси', icon: '📱', badgeBg: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300' },
+    { key: 'TEREA', label: 'TEREA', icon: '🌿', badgeBg: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' },
+    { key: 'DELIA', label: 'DELIA', icon: '🍃', badgeBg: 'bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300' },
+    { key: 'LEVIA', label: 'LEVIA', icon: '💧', badgeBg: 'bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300' },
+    { key: 'BLENDS', label: 'BLENDS', icon: '🍂', badgeBg: 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300' },
+    { key: 'Міні-блоки', label: 'Міні-блоки (3 пач / 5 пач)', icon: '📦', badgeBg: 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300' },
+    { key: 'ZYN', label: 'ZYN', icon: '❄️', badgeBg: 'bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300' },
+    { key: 'VEEV', label: 'VEEV', icon: '💨', badgeBg: 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300' },
+    { key: 'HEETS / FIIT / BONDS', label: 'HEETS / FIIT / BONDS', icon: '🔥', badgeBg: 'bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300' },
+    { key: 'Аксесуари / Інше', label: 'Аксесуари / Інше', icon: '🧩', badgeBg: 'bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300' }
+];
+
+const MINIBLOCK_SUBBRAND_ORDER = [
+    { key: 'BLENDS', label: 'Міні-блоки BLENDS', icon: '🍂', headerClass: 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200' },
+    { key: 'DELIA', label: 'Міні-блоки DELIA', icon: '🍃', headerClass: 'bg-teal-50/90 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800/60 text-teal-900 dark:text-teal-200' },
+    { key: 'TEREA', label: 'Міні-блоки TEREA', icon: '🌿', headerClass: 'bg-emerald-50/90 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200' },
+    { key: 'LEVIA', label: 'Міні-блоки LEVIA', icon: '💧', headerClass: 'bg-cyan-50/90 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-800/60 text-cyan-900 dark:text-cyan-200' },
+    { key: 'Інші', label: 'Інші міні-блоки', icon: '📦', headerClass: 'bg-purple-50/90 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800/60 text-purple-900 dark:text-purple-200' }
+];
+
+function getStockRecountCacheKey() {
+    const storeId = terminalState.store?._id || localStorage.getItem('shifter_terminal_storeId') || 'default';
+    return `shifter_stock_recount_cache_${storeId}`;
+}
+
+function saveStockRecountCache() {
+    try {
+        const key = getStockRecountCacheKey();
+        if (!stockRecountState.fileData) {
+            localStorage.removeItem(key);
+            return;
+        }
+        localStorage.setItem(key, JSON.stringify({
+            fileData: stockRecountState.fileData,
+            countsMap: stockRecountState.countsMap || {},
+            updatedAt: Date.now()
+        }));
+    } catch (e) { }
+}
+
+function loadStockRecountCache() {
+    try {
+        const raw = localStorage.getItem(getStockRecountCacheKey());
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.fileData) {
+            stockRecountState.fileData = parsed.fileData;
+            stockRecountState.countsMap = parsed.countsMap || {};
+        }
+    } catch (e) { }
+}
+
+function classifyRecountProduct(title) {
+    const s = String(title || '').trim();
+    const u = s.toUpperCase();
+
+    // 1. Перевірка на Міні-блок (3 пач, 5 пач, Мініблок, Міні-блок)
+    const hasMiniWord = /МІНІ\s*-?\s*БЛОК|МИНИ\s*-?\s*БЛОК|MINIBLOCK|МІНІБЛОК|МИНИБЛОК/i.test(s);
+    const packMatch = s.match(/(?:міні\s*-?\s*блок\s*|мини\s*-?\s*блок\s*|\b)([35])\s*(?:п\.|пач\.?|пачки|пачок|п\b|p\b|pack)/i);
+
+    if (hasMiniWord || packMatch) {
+        const packNum = packMatch ? Number(packMatch[1]) : 0;
+        const packLabel = packNum === 3 ? '3 пач.' : (packNum === 5 ? '5 пач.' : 'Міні-блок');
+
+        let subBrand = 'Інші';
+        if (u.includes('BLENDS') || u.includes('БЛЕНДС')) subBrand = 'BLENDS';
+        else if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) subBrand = 'DELIA';
+        else if (u.includes('TEREA') || u.includes('ТЕРЕА')) subBrand = 'TEREA';
+        else if (u.includes('LEVIA') || u.includes('ЛЕВІЯ') || u.includes('ЛЕВИЯ')) subBrand = 'LEVIA';
+
+        return {
+            category: 'Міні-блоки',
+            isMiniBlock: true,
+            subBrand,
+            packNum: packNum || 9,
+            packLabel
+        };
+    }
+
+    // 2. Звичайні стіки та нікотинові подушечки за брендом
+    if (u.includes('TEREA') || u.includes('ТЕРЕА')) {
+        return { category: 'TEREA', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('DELIA') || u.includes('ДЕЛІЯ') || u.includes('ДЕЛИЯ')) {
+        return { category: 'DELIA', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('LEVIA') || u.includes('ЛЕВІЯ') || u.includes('ЛЕВИЯ')) {
+        return { category: 'LEVIA', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('BLENDS') || u.includes('БЛЕНДС')) {
+        return { category: 'BLENDS', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('ZYN') || u.includes('ЗІН') || u.includes('ЗИН')) {
+        return { category: 'ZYN', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('VEEV')) {
+        return { category: 'VEEV', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+    if (u.includes('HEETS') || u.includes('FIIT')) {
+        return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+
+    // 3. Відрізняємо аксесуари від девайсів
+    const isAccessory = /ЧОХОЛ|ПАНЕЛЬ|ДВЕРЦЯТ|КІЛЬЦ|КОВПАЧ|КАБЕЛЬ|ЗАРЯДН|АДАПТЕР|КОНТЕЙНЕР|ПОПІЛЬНИЧ|ЧИСТК|ПАЛИЧК|СЕРВЕТК|СУМК|ФУТЛЯР|РЕМІНЕЦ|ОБКЛАДИНК|ТРЕЙ|ПІДСТАВК/i.test(u);
+    if (!isAccessory && (
+        u.includes('IQOS') ||
+        u.includes('ILUMA') ||
+        u.includes('LIL ') ||
+        u.includes('LIL SOLID') ||
+        u.includes('BONDS BY IQOS') ||
+        u.includes('ПРИСТРІЙ') ||
+        u.includes('ДЕВАЙС')
+    )) {
+        return { category: 'Девайси', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+
+    if (u.includes('BONDS')) {
+        return { category: 'HEETS / FIIT / BONDS', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+    }
+
+    return { category: 'Аксесуари / Інше', isMiniBlock: false, subBrand: null, packNum: 0, packLabel: '' };
+}
+
+function getRecountNormalizedItems() {
+    if (!stockRecountState.fileData || !Array.isArray(stockRecountState.fileData.items)) return [];
+    const settings = getStoreStockTransferSettings();
+    const rawItems = stockRecountState.fileData.items.filter(item => !isStockItemIgnoredClient(item, settings));
+
+    return rawItems.map(item => {
+        const cls = classifyRecountProduct(item.title);
+        const expectedQty = Number(item.qty || 0);
+        const hasCount = stockRecountState.countsMap[item.key] !== undefined && stockRecountState.countsMap[item.key] !== '';
+        const factQty = hasCount ? Number(stockRecountState.countsMap[item.key]) : null;
+        const diff = hasCount ? (factQty - expectedQty) : null;
+
+        return {
+            ...item,
+            expectedQty,
+            hasCount,
+            factQty,
+            diff,
+            category: cls.category,
+            isMiniBlock: cls.isMiniBlock,
+            subBrand: cls.subBrand,
+            packNum: cls.packNum,
+            packLabel: cls.packLabel
+        };
+    });
+}
+
+window.handleRecountDragOver = function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = document.getElementById('dropZoneRecount');
+    if (zone) zone.classList.add('ring-2', 'ring-emerald-500', 'scale-[1.01]');
+};
+
+window.handleRecountDragLeave = function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const zone = document.getElementById('dropZoneRecount');
+    if (zone) zone.classList.remove('ring-2', 'ring-emerald-500', 'scale-[1.01]');
+};
+
+window.handleRecountFileDrop = async function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    window.handleRecountDragLeave(e);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length === 0) return;
+    await processRecountExcelFile(files[0]);
+};
+
+window.handleRecountFileInput = async function (e) {
+    const files = Array.from(e.target?.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    await processRecountExcelFile(files[0]);
+};
+
+async function processRecountExcelFile(file) {
+    triggerHaptic();
+    try {
+        showToast("Завантаження файлу складу для перерахунку...", "info");
+        const res = await uploadSingleStockExcel(file);
+        if (!res?.success) {
+            return showToast(res?.message || "Не вдалося прочитати Excel-файл", "error");
+        }
+        if (res.stockTransferSettings) {
+            setStoreStockTransferSettings(res.stockTransferSettings);
+        }
+
+        stockRecountState.fileData = res;
+        // Також оновлюємо слот Магазину у вкладці Порівняння, якщо він був порожній
+        if (!stockTransferState.shopData && !guessIsWarehouseFile(res)) {
+            stockTransferState.shopData = res;
+            saveStockTransferCache();
+            updateStockDropZoneUI();
+        }
+        saveStockRecountCache();
+        window.renderStockRecountView();
+        showToast(`Завантажено для перерахунку: ${res.warehouseName || res.fileName}`, "success");
+    } catch (err) {
+        showToast("Помилка при обробці Excel-файлу", "error");
+    }
+}
+
+window.clearRecountFile = function () {
+    triggerHaptic();
+    stockRecountState.fileData = null;
+    stockRecountState.countsMap = {};
+    stockRecountState.activeCategory = 'all';
+    saveStockRecountCache();
+    window.renderStockRecountView();
+    showToast("Файл перерахунку очищено", "info");
+};
+
+window.resetRecountInputs = function () {
+    triggerHaptic();
+    if (Object.keys(stockRecountState.countsMap || {}).length === 0) return;
+    if (!confirm("Очистити всі введені фактичні кількості?")) return;
+    stockRecountState.countsMap = {};
+    saveStockRecountCache();
+    window.renderStockRecountView();
+    showToast("Введені кількості скинуто", "info");
+};
+
+window.fillEmptyRecountWithExpected = function (categoryKey = null, subBrandKey = null) {
+    triggerHaptic();
+    const items = getRecountNormalizedItems();
+    let filled = 0;
+    items.forEach(item => {
+        if (categoryKey && item.category !== categoryKey) return;
+        if (subBrandKey && item.subBrand !== subBrandKey) return;
+        if (!item.hasCount || categoryKey) {
+            stockRecountState.countsMap[item.key] = item.expectedQty;
+            filled++;
+        }
+    });
+    if (filled > 0) {
+        saveStockRecountCache();
+        window.renderStockRecountView();
+        showToast(`Заповнено по базі: ${filled} поз.`, "success");
+    } else {
+        showToast("Всі позиції вже заповнені", "info");
+    }
+};
+
+window.setRecountActiveCategory = function (catKey) {
+    triggerHaptic();
+    stockRecountState.activeCategory = catKey;
+    window.renderStockRecountView();
+};
+
+window.updateRecountItemQty = function (key, rawVal) {
+    const cleanStr = String(rawVal ?? '').trim();
+    if (cleanStr === '') {
+        delete stockRecountState.countsMap[key];
+    } else {
+        const num = Math.max(0, parseFloat(cleanStr.replace(',', '.')) || 0);
+        stockRecountState.countsMap[key] = num;
+    }
+    saveStockRecountCache();
+    window.renderStockRecountView(key);
+};
+
+window.stepRecountItemQty = function (key, delta, expectedQty) {
+    triggerHaptic('light');
+    const hasVal = stockRecountState.countsMap[key] !== undefined && stockRecountState.countsMap[key] !== '';
+    const base = hasVal ? Number(stockRecountState.countsMap[key]) : Number(expectedQty || 0);
+    const next = Math.max(0, base + delta);
+    stockRecountState.countsMap[key] = next;
+    saveStockRecountCache();
+    window.renderStockRecountView();
+};
+
+window.setRecountItemEqual = function (key, expectedQty) {
+    triggerHaptic('light');
+    stockRecountState.countsMap[key] = Number(expectedQty || 0);
+    saveStockRecountCache();
+    window.renderStockRecountView();
+};
+
+window.handleRecountInputKeydown = function (e, currentKey) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        // Спочатку фіксуємо поточне значення
+        const val = e.target.value;
+        const cleanStr = String(val ?? '').trim();
+        if (cleanStr === '') {
+            delete stockRecountState.countsMap[currentKey];
+        } else {
+            stockRecountState.countsMap[currentKey] = Math.max(0, parseFloat(cleanStr.replace(',', '.')) || 0);
+        }
+        saveStockRecountCache();
+
+        const allInputs = Array.from(document.querySelectorAll('.recount-qty-input'));
+        const idx = allInputs.indexOf(e.target);
+        const nextIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+        const nextKey = allInputs[nextIdx]?.dataset?.itemKey || null;
+
+        window.renderStockRecountView();
+
+        if (nextKey) {
+            setTimeout(() => {
+                const targetInput = document.querySelector(`.recount-qty-input[data-item-key="${CSS.escape(nextKey)}"]`);
+                if (targetInput) {
+                    targetInput.focus();
+                    targetInput.select();
+                }
+            }, 10);
+        }
+    }
+};
+
+window.renderStockRecountView = function (preserveFocusKey = null) {
+    const titleEl = document.getElementById('recountFileStatusTitle');
+    const subEl = document.getElementById('recountFileStatusSub');
+    const badgeEl = document.getElementById('recountFileCountBadge');
+    const topStatsEl = document.getElementById('recountTopStatsText');
+    const catBarEl = document.getElementById('stockRecountCategoryBar');
+    const containerEl = document.getElementById('stockRecountGroupsContainer');
+    const footerSummaryEl = document.getElementById('stockRecountFooterSummaryText');
+
+    if (!containerEl) return;
+
+    const items = getRecountNormalizedItems();
+
+    if (!stockRecountState.fileData || items.length === 0) {
+        if (titleEl) titleEl.innerText = 'Перетягніть 1 Excel-файл складу сюди або натисніть';
+        if (subEl) subEl.innerText = 'Автоматичний розподіл: Девайси • TEREA • DELIA • LEVIA • BLENDS • Міні-блоки (3п/5п)';
+        if (badgeEl) badgeEl.classList.add('hidden');
+        if (topStatsEl) topStatsEl.innerText = 'Очікування завантаження файлу (.xlsx)...';
+        if (catBarEl) catBarEl.innerHTML = '';
+        if (footerSummaryEl) footerSummaryEl.innerText = 'Завантажте файл складу для перерахунку';
+        containerEl.innerHTML = `
+            <div class="py-12 text-center text-gray-400 text-xs rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1C1C1E]">
+                Перетягніть Excel-файл залишків у верхній блок, щоб розділити склад по категоріях та міні-блоках і ввести фактичну кількість
+            </div>
+        `;
+        return;
+    }
+
+    const d = stockRecountState.fileData;
+    const totalExpectedUnits = items.reduce((acc, x) => acc + x.expectedQty, 0);
+    const countedItems = items.filter(x => x.hasCount);
+    const totalFactUnits = countedItems.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
+    const diffItems = countedItems.filter(x => x.diff !== 0);
+
+    if (titleEl) titleEl.innerText = `✅ ${d.warehouseName || d.fileName}`;
+    if (subEl) subEl.innerText = `Файл: ${d.fileName} • Всього по базі: ${totalExpectedUnits} од.`;
+    if (badgeEl) {
+        badgeEl.innerText = `${items.length} поз.`;
+        badgeEl.classList.remove('hidden');
+    }
+
+    const topDiffHtml = diffItems.length > 0
+        ? `<span class="text-rose-600 dark:text-rose-400 ml-1.5">• 🔴 Розбіжностей: ${diffItems.length}</span>`
+        : (countedItems.length === items.length
+            ? `<span class="text-emerald-600 dark:text-emerald-400 ml-1.5">• 🟢 Все сходиться 100%!</span>`
+            : '');
+
+    if (topStatsEl) {
+        topStatsEl.innerHTML = `Пораховано: <b class="text-emerald-600 dark:text-emerald-400">${countedItems.length} / ${items.length} поз.</b> (Факт: <b>${totalFactUnits}</b> / База: <b>${totalExpectedUnits} шт</b>)${topDiffHtml}`;
+    }
+    if (footerSummaryEl) {
+        footerSummaryEl.innerHTML = `Пораховано: <b>${countedItems.length}/${items.length} поз.</b> • Факт: <b>${totalFactUnits} шт</b> (База: ${totalExpectedUnits} шт)${topDiffHtml}`;
+    }
+
+    // 1. Рендеримо панель категорій-пігулок
+    if (catBarEl) {
+        const catCounts = new Map();
+        const catAllMatched = new Map();
+
+        RECOUNT_CATEGORY_ORDER.forEach(c => {
+            const catItems = items.filter(x => x.category === c.key);
+            if (catItems.length > 0) {
+                catCounts.set(c.key, catItems.length);
+                const allCounted = catItems.every(x => x.hasCount);
+                const hasDiff = catItems.some(x => x.hasCount && x.diff !== 0);
+                catAllMatched.set(c.key, { allCounted, hasDiff });
+            }
+        });
+
+        const activeCat = stockRecountState.activeCategory || 'all';
+        const makePill = (key, label, count, statusDot = '') => {
+            const isActive = activeCat === key;
+            const cls = isActive
+                ? 'px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-sm transition-all'
+                : 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:border-emerald-400 transition-all';
+            return `
+                <button type="button" onclick="window.setRecountActiveCategory('${key}')" class="${cls}">
+                    ${label} (${count})${statusDot}
+                </button>
+            `;
+        };
+
+        let pillsHtml = makePill('all', '📦 Усі', items.length);
+        RECOUNT_CATEGORY_ORDER.forEach(c => {
+            if (!catCounts.has(c.key)) return;
+            const st = catAllMatched.get(c.key);
+            const dot = st?.hasDiff ? ' 🔴' : (st?.allCounted ? ' ✅' : '');
+            pillsHtml += makePill(c.key, `${c.icon} ${c.key}`, catCounts.get(c.key), dot);
+        });
+        if (diffItems.length > 0 || activeCat === 'diff') {
+            pillsHtml += makePill('diff', '🔴 Розбіжності', diffItems.length);
+        }
+        catBarEl.innerHTML = pillsHtml;
+    }
+
+    // 2. Фільтруємо товари за пошуком та вибраною категорією
+    const searchVal = (document.getElementById('stockRecountSearchInput')?.value || '').trim().toLowerCase();
+    const activeCat = stockRecountState.activeCategory || 'all';
+
+    const filteredItems = items.filter(item => {
+        if (activeCat === 'diff' && (!item.hasCount || item.diff === 0)) return false;
+        if (activeCat !== 'all' && activeCat !== 'diff' && item.category !== activeCat) return false;
+        if (searchVal) {
+            const hay = `${item.title || ''} ${item.color || ''} ${item.baseCode || ''} ${item.packLabel || ''}`.toLowerCase();
+            if (!hay.includes(searchVal)) return false;
+        }
+        return true;
+    });
+
+    if (filteredItems.length === 0) {
+        containerEl.innerHTML = `
+            <div class="py-10 text-center text-gray-400 text-xs rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1C1C1E]">
+                За обраним фільтром немає позицій
+            </div>
+        `;
+        return;
+    }
+
+    const renderItemRow = (item) => {
+        const safeKey = item.key.replace(/"/g, '&quot;').replace(/'/g, "\\'");
+        const shortTitle = cleanClientProductTitle(item.title, item.isMiniBlock ? item.subBrand : item.category, '');
+        const inputVal = item.hasCount ? item.factQty : '';
+
+        let diffBadge = `<span class="text-[11px] text-gray-400 font-medium">⚪ Не введено</span>`;
+        let rowBg = '';
+        if (item.hasCount) {
+            if (item.diff === 0) {
+                diffBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-mono font-black text-xs">🟢 0 (Йде)</span>`;
+                rowBg = 'bg-emerald-50/25 dark:bg-emerald-950/10';
+            } else if (item.diff < 0) {
+                diffBadge = `<span class="px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono font-black text-xs">🔴 ${item.diff} шт</span>`;
+                rowBg = 'bg-rose-50/40 dark:bg-rose-950/20';
+            } else {
+                diffBadge = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 font-mono font-black text-xs">🟡 +${item.diff} шт</span>`;
+                rowBg = 'bg-amber-50/40 dark:bg-amber-950/20';
+            }
+        }
+
+        const packTag = item.packLabel
+            ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-black">${item.packLabel}</span>`
+            : '';
+
+        return `
+            <tr class="hover:bg-gray-50/90 dark:hover:bg-[#252528]/70 transition-colors ${rowBg}">
+                <td class="py-2 px-3">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        ${packTag}
+                        <span class="font-extrabold text-gray-900 dark:text-white">${shortTitle}</span>
+                        ${item.color ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-[10px] font-bold">${item.color}</span>` : ''}
+                    </div>
+                    <div class="text-[10px] text-gray-400 font-mono mt-0.5 flex items-center gap-2">
+                        ${item.baseCode ? `<span>Код: <b>${item.baseCode}</b></span>` : ''}
+                        ${item.price > 0 ? `<span>• ${item.price} ₴</span>` : ''}
+                        <span class="text-gray-400/80 truncate max-w-md" title="${item.title}">${item.title !== shortTitle ? `• ${item.title}` : ''}</span>
+                    </div>
+                </td>
+                <td class="py-2 px-3 text-center w-28">
+                    <span class="inline-block px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#2C2C2E] text-gray-800 dark:text-gray-200 font-mono font-black text-xs">
+                        ${item.expectedQty} шт
+                    </span>
+                </td>
+                <td class="py-2 px-3 text-center w-44">
+                    <div class="inline-flex items-center gap-1">
+                        <div class="inline-flex items-center gap-1 bg-white dark:bg-[#2C2C2E] p-0.5 rounded-xl border-2 ${item.hasCount ? (item.diff === 0 ? 'border-emerald-400 dark:border-emerald-700' : 'border-rose-400 dark:border-rose-700') : 'border-gray-200 dark:border-gray-700'}">
+                            <button type="button" onclick="window.stepRecountItemQty('${safeKey}', -1, ${item.expectedQty})"
+                                class="w-7 h-7 rounded-lg bg-gray-100 dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-200 hover:bg-gray-200 font-black text-xs flex items-center justify-center">−</button>
+                            <input type="number" min="0" step="any" placeholder="—" value="${inputVal}"
+                                data-item-key="${safeKey}"
+                                onchange="window.updateRecountItemQty('${safeKey}', this.value)"
+                                onkeydown="window.handleRecountInputKeydown(event, '${safeKey}')"
+                                onwheel="this.blur()"
+                                class="recount-qty-input no-spin w-14 text-center font-mono font-black text-xs bg-transparent outline-none text-gray-900 dark:text-white">
+                            <button type="button" onclick="window.stepRecountItemQty('${safeKey}', 1, ${item.expectedQty})"
+                                class="w-7 h-7 rounded-lg bg-gray-100 dark:bg-[#1C1C1E] text-gray-700 dark:text-gray-200 hover:bg-gray-200 font-black text-xs flex items-center justify-center">+</button>
+                        </div>
+                        <button type="button" onclick="window.setRecountItemEqual('${safeKey}', ${item.expectedQty})"
+                            title="Швидко поставити Факт = База (${item.expectedQty} шт)"
+                            class="w-7 h-7 rounded-lg ${item.hasCount && item.diff === 0 ? 'bg-emerald-600 text-white' : 'bg-gray-100 dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 hover:text-emerald-700'} font-black text-xs flex items-center justify-center transition-colors">
+                            =
+                        </button>
+                    </div>
+                </td>
+                <td class="py-2 px-3 text-center w-32">
+                    ${diffBadge}
+                </td>
+            </tr>
+        `;
+    };
+
+    // 3. Рендеримо кожну категорію (а всередині «Міні-блоки» — окремо BLENDS, DELIA, TEREA та 3 пач / 5 пач)
+    const sectionsHtml = [];
+
+    for (const catMeta of RECOUNT_CATEGORY_ORDER) {
+        const catItems = filteredItems.filter(x => x.category === catMeta.key);
+        if (catItems.length === 0) continue;
+
+        const catExpected = catItems.reduce((acc, x) => acc + x.expectedQty, 0);
+        const catCounted = catItems.filter(x => x.hasCount);
+        const catFact = catCounted.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
+        const catDiff = catFact - catItems.filter(x => x.hasCount).reduce((acc, x) => acc + x.expectedQty, 0);
+        const hasAnyMismatch = catCounted.some(x => x.diff !== 0);
+
+        let catStatusHtml = '';
+        if (catCounted.length === catItems.length && !hasAnyMismatch) {
+            catStatusHtml = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">🟢 Йдуть (${catFact}/${catExpected} шт)</span>`;
+        } else if (hasAnyMismatch) {
+            const sign = catDiff > 0 ? `+${catDiff}` : catDiff;
+            catStatusHtml = `<span class="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-[11px] font-black">🔴 Розбіжність (${sign} шт)</span>`;
+        } else {
+            catStatusHtml = `<span class="px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400 text-[11px] font-bold">⏳ Пораховано ${catCounted.length}/${catItems.length}</span>`;
+        }
+
+        if (catMeta.key === 'Міні-блоки') {
+            // Спеціальне розділення всередині Міні-блоків: BLENDS, DELIA, TEREA (та поділ 3 пач / 5 пач)
+            const subBlocksHtml = [];
+            for (const subMeta of MINIBLOCK_SUBBRAND_ORDER) {
+                const subItems = catItems.filter(x => x.subBrand === subMeta.key);
+                if (subItems.length === 0) continue;
+
+                subItems.sort((a, b) => {
+                    if (a.packNum !== b.packNum) return a.packNum - b.packNum;
+                    return String(a.title || '').localeCompare(String(b.title || ''), 'uk');
+                });
+
+                const subExpected = subItems.reduce((acc, x) => acc + x.expectedQty, 0);
+                const subCounted = subItems.filter(x => x.hasCount);
+                const subFact = subCounted.reduce((acc, x) => acc + Number(x.factQty || 0), 0);
+                const subMismatch = subCounted.some(x => x.diff !== 0);
+
+                // Групуємо за розміром міні-блоку (3 пач. / 5 пач. / Інші) всередині бренду
+                const packGroups = new Map();
+                subItems.forEach(item => {
+                    const pKey = item.packLabel || 'Міні-блоки';
+                    if (!packGroups.has(pKey)) packGroups.set(pKey, []);
+                    packGroups.get(pKey).push(item);
+                });
+
+                let subRowsHtml = '';
+                for (const [pLabel, pItems] of packGroups.entries()) {
+                    const pExpected = pItems.reduce((acc, x) => acc + x.expectedQty, 0);
+                    const pFact = pItems.filter(x => x.hasCount).reduce((acc, x) => acc + Number(x.factQty || 0), 0);
+                    subRowsHtml += `
+                        <tr class="bg-purple-50/40 dark:bg-purple-950/20">
+                            <td colspan="4" class="py-1.5 px-3 text-[11px] font-extrabold text-purple-800 dark:text-purple-300">
+                                📦 ${subMeta.key} — Міні-блоки ${pLabel} <span class="font-mono font-normal text-gray-500 ml-1">(${pItems.length} поз. • Факт: <b>${pFact}</b> / База: <b>${pExpected} шт</b>)</span>
+                            </td>
+                        </tr>
+                    `;
+                    subRowsHtml += pItems.map(renderItemRow).join('');
+                }
+
+                subBlocksHtml.push(`
+                    <div class="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
+                        <div class="px-3 py-2 border-b ${subMeta.headerClass} flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm">${subMeta.icon}</span>
+                                <span class="text-xs font-black uppercase tracking-wider">${subMeta.label}</span>
+                                <span class="text-[11px] font-mono opacity-80">(${subItems.length} поз. • Факт: <b>${subFact}</b> / База: <b>${subExpected} шт</b>)</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                ${subCounted.length === subItems.length && !subMismatch
+                                    ? `<span class="text-[10px] font-black text-emerald-700 dark:text-emerald-300">🟢 Йдуть</span>`
+                                    : ''}
+                                <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки', '${subMeta.key}')"
+                                    class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-[#1C1C1E] hover:bg-emerald-50 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-[10px] font-bold transition-colors">
+                                    ✓ Все сходиться (${subMeta.key})
+                                </button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-gray-50 dark:bg-[#252528] text-[10px] font-extrabold uppercase tracking-wider text-gray-400 border-b border-gray-100 dark:border-gray-800">
+                                    <tr>
+                                        <th class="py-1.5 px-3">Міні-блок / Смак</th>
+                                        <th class="py-1.5 px-3 text-center w-28">По базі</th>
+                                        <th class="py-1.5 px-3 text-center w-44">Факт (ввід)</th>
+                                        <th class="py-1.5 px-3 text-center w-32">Різниця</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 dark:divide-gray-800/80 text-xs">
+                                    ${subRowsHtml}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `);
+            }
+
+            sectionsHtml.push(`
+                <div class="rounded-2xl border-2 border-purple-200/80 dark:border-purple-900/50 overflow-hidden bg-purple-50/20 dark:bg-purple-950/10 p-3 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-base">${catMeta.icon}</span>
+                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                            ${catStatusHtml}
+                        </div>
+                        <button type="button" onclick="window.fillEmptyRecountWithExpected('Міні-блоки')"
+                            class="px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
+                            ✓ Усі міні-блоки сходяться
+                        </button>
+                    </div>
+                    <div class="space-y-2.5">
+                        ${subBlocksHtml.join('')}
+                    </div>
+                </div>
+            `);
+        } else {
+            // Звичайна категорія (Девайси, TEREA, DELIA, LEVIA, BLENDS, ZYN тощо)
+            catItems.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'uk'));
+
+            sectionsHtml.push(`
+                <div class="rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-[#1C1C1E]">
+                    <div class="px-3.5 py-2.5 bg-gray-50/90 dark:bg-[#242426] border-b border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-base">${catMeta.icon}</span>
+                            <h4 class="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white">${catMeta.label}</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${catMeta.badgeBg}">${catItems.length} поз. • База: ${catExpected} шт</span>
+                            ${catStatusHtml}
+                        </div>
+                        <button type="button" onclick="window.fillEmptyRecountWithExpected('${catMeta.key}')"
+                            class="px-2.5 py-1 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-700 dark:text-gray-200 hover:text-emerald-700 border border-gray-200 dark:border-gray-700 text-[11px] font-extrabold transition-colors shadow-2xs">
+                            ✓ Все сходиться (${catMeta.key})
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-gray-50/60 dark:bg-[#202022] text-[10px] font-extrabold uppercase tracking-wider text-gray-400 border-b border-gray-100 dark:border-gray-800">
+                                <tr>
+                                    <th class="py-1.5 px-3">Назва товару / Колір</th>
+                                    <th class="py-1.5 px-3 text-center w-28">По базі</th>
+                                    <th class="py-1.5 px-3 text-center w-44">Факт (ввід)</th>
+                                    <th class="py-1.5 px-3 text-center w-32">Різниця</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-gray-800/80 text-xs">
+                                ${catItems.map(renderItemRow).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `);
+        }
+    }
+
+    containerEl.innerHTML = sectionsHtml.join('');
+};
+
+function buildStockRecountSummaryText() {
+    const items = getRecountNormalizedItems();
+    if (items.length === 0) return '';
+
+    const lines = [];
+    const discrepancies = [];
+
+    for (const catMeta of RECOUNT_CATEGORY_ORDER) {
+        const catItems = items.filter(x => x.category === catMeta.key);
+        if (catItems.length === 0) continue;
+
+        if (catMeta.key === 'Міні-блоки') {
+            const subSummaries = [];
+            for (const subMeta of MINIBLOCK_SUBBRAND_ORDER) {
+                const subItems = catItems.filter(x => x.subBrand === subMeta.key);
+                if (subItems.length === 0) continue;
+
+                const subExp = subItems.reduce((acc, x) => acc + x.expectedQty, 0);
+                const subFact = subItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
+                const subDiffs = subItems.filter(x => x.hasCount && x.diff !== 0);
+
+                if (subDiffs.length === 0) {
+                    subSummaries.push(`${subMeta.key} (${subFact} шт ✅)`);
+                } else {
+                    const diffSum = subFact - subExp;
+                    const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
+                    subSummaries.push(`${subMeta.key} (${subFact}/${subExp} шт ⚠️ ${sign})`);
+                    subDiffs.forEach(d => {
+                        const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
+                        discrepancies.push(`• [Міні-блок ${subMeta.key} ${d.packLabel}] ${cleanClientProductTitle(d.title, subMeta.key, d.color)}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
+                    });
+                }
+            }
+            if (subSummaries.length > 0) {
+                lines.push(`📦 Міні-блоки: ${subSummaries.join(', ')}`);
+            }
+        } else {
+            const catExp = catItems.reduce((acc, x) => acc + x.expectedQty, 0);
+            const catFact = catItems.reduce((acc, x) => acc + (x.hasCount ? Number(x.factQty || 0) : x.expectedQty), 0);
+            const catDiffs = catItems.filter(x => x.hasCount && x.diff !== 0);
+
+            if (catDiffs.length === 0) {
+                lines.push(`${catMeta.icon} ${catMeta.key}: йдуть (${catFact} шт ✅)`);
+            } else {
+                const diffSum = catFact - catExp;
+                const sign = diffSum > 0 ? `+${diffSum}` : diffSum;
+                lines.push(`${catMeta.icon} ${catMeta.key}: ${catFact}/${catExp} шт (⚠️ ${sign} шт)`);
+                catDiffs.forEach(d => {
+                    const sSign = d.diff > 0 ? `+${d.diff}` : d.diff;
+                    discrepancies.push(`• [${catMeta.key}] ${cleanClientProductTitle(d.title, catMeta.key, d.color)}: факт ${d.factQty} / база ${d.expectedQty} (${sSign} шт)`);
+                });
+            }
+        }
+    }
+
+    if (discrepancies.length > 0) {
+        lines.push(`\n⚠️ Розбіжності (${discrepancies.length} поз.):\n` + discrepancies.join('\n'));
+    } else {
+        lines.push(`✅ Всі позиції сходяться 100%!`);
+    }
+
+    return lines.join('\n');
+}
+
+window.copyStockRecountReport = async function () {
+    const text = buildStockRecountSummaryText();
+    if (!text) {
+        return showToast("Завантажте файл складу для формування звіту", "warning");
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        showToast("Звіт перерахунку складу скопійовано! 📋", "success");
+    } catch (e) {
+        showToast("Не вдалося скопіювати звіт", "error");
+    }
+};
+
+window.applyRecountToEveningField = async function (autoSubmit = false) {
+    triggerHaptic();
+    const text = buildStockRecountSummaryText();
+    if (!text) {
+        return showToast("Завантажте файл складу для перерахунку", "warning");
+    }
+
+    const stockInput = document.getElementById('termStockText');
+    if (stockInput) {
+        stockInput.value = text;
+    }
+
+    const transferAuthor = document.getElementById('termStockTransferAuthorSelect')?.value || '';
+    const stockAuthorSelect = document.getElementById('termStockAuthorSelect');
+    if (stockAuthorSelect && !stockAuthorSelect.value && transferAuthor) {
+        stockAuthorSelect.value = transferAuthor;
+    }
+
+    window.closeStockTransferModal();
+
+    if (autoSubmit) {
+        await window.submitStockCount();
+    } else {
+        showToast("Підсумок підставлено у Вечірній перерахунок складу 📝", "success");
+        stockInput?.focus();
     }
 };

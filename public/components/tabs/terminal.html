@@ -258,10 +258,16 @@
                         </button>
                     </div>
 
-                    <button type="button" onclick="window.openStockTransferModal()"
-                        class="w-full mt-1 py-2 px-3 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs">
-                        <span>🚚</span> <span>Поповнення зі складу (Порівняти 2 Excel)</span>
-                    </button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
+                        <button type="button" onclick="window.openStockTransferModal('recount')"
+                            class="py-2 px-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs">
+                            <span>📋</span> <span>Перерахунок по Excel</span>
+                        </button>
+                        <button type="button" onclick="window.openStockTransferModal('compare')"
+                            class="py-2 px-2.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs">
+                            <span>🚚</span> <span>Поповнення (2 Excel)</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -912,11 +918,16 @@
 
             <!-- Перемикач вкладок -->
             <div class="flex items-center gap-2">
-                <div class="flex bg-gray-200/80 dark:bg-[#161618] p-1 rounded-xl">
+                <div class="flex bg-gray-200/80 dark:bg-[#161618] p-1 rounded-xl flex-wrap">
                     <button type="button" id="btnStockTransferTabCompare"
                         onclick="window.switchStockTransferTab('compare')"
                         class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-indigo-600 dark:text-indigo-400 shadow-2xs">
-                        📊 Порівняння та Список
+                        📊 Порівняння (2 склади)
+                    </button>
+                    <button type="button" id="btnStockTransferTabRecount"
+                        onclick="window.switchStockTransferTab('recount')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
+                        📋 Перерахунок складу
                     </button>
                     <button type="button" id="btnStockTransferTabSettings"
                         onclick="window.switchStockTransferTab('settings')"
@@ -1094,6 +1105,93 @@
 
         </div>
 
+        <!-- ВКЛАДКА 1.5: ПЕРЕРАХУНОК СКЛАДУ (1 ФАЙЛ EXCEL ПО КАТЕГОРІЯХ ТА МІНІ-БЛОКАХ) -->
+        <div id="stockTransferTabRecount" class="hidden flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 custom-scrollbar">
+
+            <!-- Зона завантаження 1 Excel-файлу складу + швидка статистика -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+                <div id="dropZoneRecount"
+                    onclick="document.getElementById('inputRecountExcel')?.click()"
+                    ondragover="window.handleRecountDragOver(event)"
+                    ondragleave="window.handleRecountDragLeave(event)"
+                    ondrop="window.handleRecountFileDrop(event)"
+                    class="lg:col-span-7 p-3 rounded-2xl border-2 border-dashed border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/40 cursor-pointer transition-all flex items-center justify-between gap-3">
+                    <input type="file" id="inputRecountExcel" accept=".xlsx,.xls" class="hidden"
+                        onchange="window.handleRecountFileInput(event)">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-300 flex items-center justify-center text-xl shrink-0">
+                            📋
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                                Файл залишків складу для перерахунку (.xlsx)
+                            </div>
+                            <div id="recountFileStatusTitle" class="text-xs font-extrabold text-gray-800 dark:text-gray-100 truncate">
+                                Перетягніть 1 Excel-файл складу сюди або натисніть
+                            </div>
+                            <div id="recountFileStatusSub" class="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                                Автоматичний розподіл: Девайси • TEREA • DELIA • LEVIA • BLENDS • Міні-блоки (3п/5п)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span id="recountFileCountBadge"
+                            class="hidden px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-black">
+                            0 поз.
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Швидкі дії над перерахунком -->
+                <div class="lg:col-span-5 p-3 rounded-2xl bg-gray-50 dark:bg-[#242426] border border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <div class="text-[10px] font-black uppercase tracking-wider text-gray-400">Прогрес перерахунку</div>
+                        <div id="recountTopStatsText" class="text-xs font-extrabold text-gray-800 dark:text-gray-100">
+                            Очікування файлу...
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.fillEmptyRecountWithExpected()"
+                            title="Заповнити всі ще не пораховані позиції значеннями з бази"
+                            class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold transition-colors shadow-2xs">
+                            ✓ Заповнити порожні = База
+                        </button>
+                        <button type="button" onclick="window.resetRecountInputs()"
+                            title="Очистити всі введені фактичні кількості"
+                            class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-gray-600 dark:text-gray-300 hover:text-rose-600 border border-gray-200 dark:border-gray-700 text-[11px] font-bold transition-colors">
+                            ↺ Скинути ввід
+                        </button>
+                        <button type="button" onclick="window.clearRecountFile()"
+                            title="Видалити завантажений файл"
+                            class="w-8 h-8 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-gray-500 hover:text-rose-600 border border-gray-200 dark:border-gray-700 text-xs font-bold flex items-center justify-center transition-colors">
+                            🗑
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Панель категорій-пігулок та пошуку -->
+            <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#242426] border border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                <div id="stockRecountCategoryBar" class="flex items-center gap-1.5 flex-wrap">
+                    <!-- Заповнюється динамічно: Усі, Девайси, TEREA, DELIA, LEVIA, BLENDS, Міні-блоки, ZYN, Розбіжності... -->
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <input type="text" id="stockRecountSearchInput"
+                        oninput="window.renderStockRecountView()"
+                        placeholder="🔍 Пошук товару або смаку..."
+                        class="flex-1 sm:w-56 px-3 py-1.5 text-xs bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+            </div>
+
+            <!-- Контейнер груп товарів та міні-блоків -->
+            <div id="stockRecountGroupsContainer" class="space-y-3.5">
+                <div class="py-12 text-center text-gray-400 text-xs rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#1C1C1E]">
+                    Завантажте Excel-файл залишків вище, щоб розпочати перерахунок складу по категоріях
+                </div>
+            </div>
+
+        </div>
+
         <!-- ВКЛАДКА 2: НАЛАШТУВАННЯ НОРМ МАГАЗИНУ ТА ПРАВИЛ ІГНОРУВАННЯ -->
         <div id="stockTransferTabSettings" class="hidden flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 custom-scrollbar">
 
@@ -1236,8 +1334,8 @@
 
         </div>
 
-        <!-- Нижня панель дій -->
-        <div
+        <!-- Нижня панель дій (Порівняння 2 складів) -->
+        <div id="stockTransferFooterCompare"
             class="px-4 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/90 dark:bg-[#242426] flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-3 flex-wrap">
                 <span id="stockTransferSummaryText" class="text-xs font-extrabold text-gray-800 dark:text-gray-200">
@@ -1262,6 +1360,31 @@
                 <button type="button" id="btnSendStockTransferTelegram" onclick="window.sendStockTransferToTelegram()"
                     class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-black transition-colors flex items-center gap-1.5 shadow-md shadow-indigo-500/20">
                     <span>📲</span> <span>Відправити список у Telegram</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Нижня панель дій (Перерахунок 1 складу) -->
+        <div id="stockTransferFooterRecount"
+            class="hidden px-4 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50/90 dark:bg-[#242426] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3 flex-wrap">
+                <span id="stockRecountFooterSummaryText" class="text-xs font-extrabold text-gray-800 dark:text-gray-200">
+                    Завантажте файл складу для перерахунку
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" onclick="window.copyStockRecountReport()"
+                    class="px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C1E] hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs">
+                    <span>📋</span> <span>Скопіювати звіт</span>
+                </button>
+                <button type="button" onclick="window.applyRecountToEveningField(false)"
+                    class="px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-extrabold transition-colors flex items-center gap-1.5 shadow-2xs">
+                    <span>📝</span> <span>Підставити у поле перерахунку</span>
+                </button>
+                <button type="button" onclick="window.applyRecountToEveningField(true)"
+                    class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black transition-colors flex items-center gap-1.5 shadow-md shadow-emerald-500/20">
+                    <span>💾</span> <span>Зберегти перерахунок та в Telegram</span>
                 </button>
             </div>
         </div>
