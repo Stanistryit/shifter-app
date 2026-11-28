@@ -50,9 +50,9 @@
 
             <div class="h-4 w-px bg-gray-200 dark:bg-gray-700/80 mx-0.5"></div>
 
-            <button onclick="window.openStockTransferModal()" title="Порівняти залишки Магазину та Складу (Excel)"
+            <button onclick="window.openStockTransferModal()" title="Склад: Поповнення та Перерахунок (Excel)"
                 class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 shadow-2xs">
-                <span>🚚</span> <span>Поповнення зі складу</span>
+                <span>📦</span> <span>Склад</span>
             </button>
             <button onclick="window.openTerminalScheduleModal()" title="Переглянути розклад змін магазину"
                 class="px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 shadow-2xs">
@@ -261,11 +261,11 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
                         <button type="button" onclick="window.openStockTransferModal('recount')"
                             class="py-2 px-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs">
-                            <span>📋</span> <span>Перерахунок по Excel</span>
+                            <span>📋</span> <span>Перерахунок</span>
                         </button>
                         <button type="button" onclick="window.openStockTransferModal('compare')"
                             class="py-2 px-2.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs">
-                            <span>🚚</span> <span>Поповнення (2 Excel)</span>
+                            <span>🚚</span> <span>Поповнення</span>
                         </button>
                     </div>
                 </div>
@@ -922,12 +922,12 @@
                     <button type="button" id="btnStockTransferTabCompare"
                         onclick="window.switchStockTransferTab('compare')"
                         class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-white dark:bg-[#2C2C2E] text-indigo-600 dark:text-indigo-400 shadow-2xs">
-                        📊 Порівняння (2 склади)
+                        🚚 Поповнення
                     </button>
                     <button type="button" id="btnStockTransferTabRecount"
                         onclick="window.switchStockTransferTab('recount')"
                         class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
-                        📋 Перерахунок складу
+                        📋 Перерахунок
                     </button>
                     <button type="button" id="btnStockTransferTabSettings"
                         onclick="window.switchStockTransferTab('settings')"
