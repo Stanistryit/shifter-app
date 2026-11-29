@@ -1855,3 +1855,16 @@
 
     </div>
 </div>
+
+<!-- ЛАЙТБОКС ПЕРЕГЛЯДУ КАРТИНКИ ПУНКТУ ТАЄМНОГО ПОКУПЦЯ -->
+<div id="termMysteryImageLightbox"
+    onclick="window.closeMysteryImageLightbox()"
+    class="hidden fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in cursor-zoom-out">
+    <button type="button" onclick="window.closeMysteryImageLightbox()"
+        class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white font-black text-base flex items-center justify-center transition-colors">
+        ✕
+    </button>
+    <img id="termMysteryLightboxImg" src="" alt="Зображення пункту"
+        onclick="event.stopPropagation()"
+        class="max-w-[94vw] max-h-[88vh] object-contain rounded-2xl shadow-2xl border border-white/15 cursor-default">
+</div>

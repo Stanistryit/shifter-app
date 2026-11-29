@@ -108,11 +108,18 @@ function sanitizeMysteryShopperForms(rawForms) {
             const rawItems = Array.isArray(f.items) ? f.items : [];
             const items = rawItems
                 .filter(it => it && String(it.title || '').trim())
-                .map((it, iIdx) => ({
-                    id: String(it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`),
-                    title: String(it.title || '').trim().slice(0, 160),
-                    description: String(it.description || '').trim().slice(0, 2000)
-                }));
+                .map((it, iIdx) => {
+                    const rawImages = Array.isArray(it.images) ? it.images : [];
+                    const images = rawImages
+                        .filter(img => typeof img === 'string' && img.trim().length > 0)
+                        .slice(0, 8);
+                    return {
+                        id: String(it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`),
+                        title: String(it.title || '').trim().slice(0, 160),
+                        description: String(it.description || '').trim().slice(0, 2000),
+                        images
+                    };
+                });
             return {
                 id: String(f.id || `ms_form_${Date.now()}_${fIdx}`),
                 title: String(f.title || '').trim().slice(0, 100),

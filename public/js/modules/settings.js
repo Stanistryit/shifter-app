@@ -586,7 +586,8 @@ export async function saveTerminalSettings() {
                 .map((it, iIdx) => ({
                     id: it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`,
                     title: String(it.title || '').trim(),
-                    description: String(it.description || '').trim()
+                    description: String(it.description || '').trim(),
+                    images: Array.isArray(it.images) ? it.images.filter(Boolean).slice(0, 8) : []
                 }))
         }));
 
@@ -721,20 +722,42 @@ window.renderSmMysteryFormsBuilder = function() {
         </button>
     `).join('');
 
-    const itemsHtml = (activeForm.items || []).map((it, iIdx) => `
+    const itemsHtml = (activeForm.items || []).map((it, iIdx) => {
+        const itemImages = Array.isArray(it.images) ? it.images.filter(Boolean) : [];
+        const thumbsHtml = itemImages.length > 0 ? `
+            <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                ${itemImages.map((imgSrc, imgIdx) => `
+                    <div class="relative w-14 h-14 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1C1C1E]">
+                        <img src="${esc(imgSrc)}" onclick="window.openMysteryImageLightbox && window.openMysteryImageLightbox(this.src)"
+                            class="w-full h-full object-cover cursor-zoom-in">
+                        <button type="button" onclick="window._tempSmMysteryForms[${activeIdx}].items[${iIdx}].images.splice(${imgIdx}, 1); window.renderSmMysteryFormsBuilder()"
+                            class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">✕</button>
+                    </div>
+                `).join('')}
+            </div>
+        ` : '';
+
+        return `
         <div class="p-2 rounded-xl bg-gray-50 dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-gray-700 space-y-1.5">
             <div class="flex items-center gap-1.5">
                 <input type="text" value="${esc(it.title)}" placeholder="Коротка назва пункту..."
                     oninput="window._tempSmMysteryForms[${activeIdx}].items[${iIdx}].title = this.value"
                     class="flex-1 bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-xs font-bold text-gray-900 dark:text-white outline-none">
+                <label class="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 text-[10px] font-bold cursor-pointer shrink-0" title="Додати картинку">
+                    📷
+                    <input type="file" accept="image/*" multiple class="hidden"
+                        onchange="window.handleSmMysteryItemImageSelect(event, ${activeIdx}, ${iIdx})">
+                </label>
                 <button type="button" onclick="window._tempSmMysteryForms[${activeIdx}].items.splice(${iIdx}, 1); window.renderSmMysteryFormsBuilder()"
                     class="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded text-xs">✕</button>
             </div>
             <textarea rows="2" placeholder="Розгорнутий опис пункту (відкривається по кліку)..."
                 oninput="window._tempSmMysteryForms[${activeIdx}].items[${iIdx}].description = this.value"
                 class="w-full bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-[11px] text-gray-700 dark:text-gray-200 outline-none resize-y">${esc(it.description)}</textarea>
+            ${thumbsHtml}
         </div>
-    `).join('');
+        `;
+    }).join('');
 
     container.innerHTML = `
         <div class="flex items-center justify-between gap-1.5 flex-wrap">
@@ -787,8 +810,30 @@ window.addSmMysteryFormItem = function() {
     form.items.push({
         id: `ms_item_${Date.now()}_${nextNum}`,
         title: `${nextNum}. `,
-        description: ''
+        description: '',
+        images: []
     });
+    window.renderSmMysteryFormsBuilder();
+};
+
+window.handleSmMysteryItemImageSelect = async function(event, formIdx, itemIdx) {
+    const files = Array.from(event.target?.files || []);
+    if (event.target) event.target.value = '';
+    if (files.length === 0) return;
+
+    const targetItem = window._tempSmMysteryForms?.[formIdx]?.items?.[itemIdx];
+    if (!targetItem) return;
+    if (!Array.isArray(targetItem.images)) targetItem.images = [];
+
+    for (const file of files) {
+        if (targetItem.images.length >= 8) break;
+        try {
+            if (window.compressMysteryImageFile) {
+                const dataUrl = await window.compressMysteryImageFile(file);
+                targetItem.images.push(dataUrl);
+            }
+        } catch (e) {}
+    }
     window.renderSmMysteryFormsBuilder();
 };
 

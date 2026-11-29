@@ -6962,6 +6962,66 @@ function escapeHtmlAttr(str) {
         .replace(/>/g, '&gt;');
 }
 
+// Стиснення зображення перед збереженням в анкету Таємного покупця (до 1280px, JPEG 0.82)
+function compressMysteryImageFile(file) {
+    return new Promise((resolve, reject) => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            return reject(new Error('Оберіть файл зображення'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Не вдалося прочитати файл'));
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Помилка декодування зображення'));
+            img.onload = () => {
+                const maxDim = 1280;
+                let w = img.width || 800;
+                let h = img.height || 600;
+                if (w > maxDim || h > maxDim) {
+                    if (w >= h) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL('image/jpeg', 0.82));
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+window.compressMysteryImageFile = compressMysteryImageFile;
+
+window.openMysteryImageLightbox = function (src) {
+    if (!src) return;
+    const modal = document.getElementById('termMysteryImageLightbox');
+    const img = document.getElementById('termMysteryLightboxImg');
+    if (modal && img) {
+        img.src = src;
+        modal.classList.remove('hidden');
+    } else {
+        // Fallback якщо відкрито з налаштувань SM поза терміналом
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-[150] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 cursor-zoom-out';
+        overlay.onclick = () => overlay.remove();
+        overlay.innerHTML = `<img src="${escapeHtmlAttr(src)}" class="max-w-[94vw] max-h-[88vh] object-contain rounded-2xl shadow-2xl border border-white/15">`;
+        document.body.appendChild(overlay);
+    }
+};
+
+window.closeMysteryImageLightbox = function () {
+    const modal = document.getElementById('termMysteryImageLightbox');
+    if (modal) modal.classList.add('hidden');
+};
+
 // Вбудований віджет Таємного покупця у картці чек-ліста на головному екрані Терміналу
 function renderMysteryInlineWidget(store, badgeEl, progressBar) {
     const box = document.getElementById('termMysteryInlineBox');
@@ -7020,6 +7080,19 @@ function renderMysteryInlineWidget(store, badgeEl, progressBar) {
         const safeFormId = String(activeForm.id).replace(/'/g, "\\'");
         const safeItemId = String(it.id).replace(/'/g, "\\'");
         const hasDesc = Boolean(String(it.description || '').trim());
+        const itemImages = Array.isArray(it.images) ? it.images.filter(Boolean) : [];
+        const hasImages = itemImages.length > 0;
+        const isExpandable = hasDesc || hasImages;
+
+        const inlineImagesHtml = hasImages ? `
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 ${hasDesc ? 'mt-2' : ''}">
+                ${itemImages.map(imgSrc => `
+                    <img src="${escapeHtmlAttr(imgSrc)}" alt="Фото пункту"
+                        onclick="event.stopPropagation(); window.openMysteryImageLightbox(this.src)"
+                        class="w-full h-24 object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-zoom-in hover:opacity-90 transition-opacity">
+                `).join('')}
+            </div>
+        ` : '';
 
         return `
             <div class="rounded-xl border transition-all overflow-hidden ${isChecked
@@ -7038,16 +7111,18 @@ function renderMysteryInlineWidget(store, badgeEl, progressBar) {
                         <span class="text-xs font-bold ${isChecked ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-100'} leading-snug">
                             ${escapeHtmlAttr(it.title)}
                         </span>
+                        ${hasImages ? `<span class="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[9px] font-extrabold shrink-0">🖼️ ${itemImages.length}</span>` : ''}
                     </div>
-                    ${hasDesc ? `
+                    ${isExpandable ? `
                         <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-purple-100/80 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 shrink-0">
                             ${isExpanded ? 'Згорнути ▴' : 'Опис ▾'}
                         </span>
                     ` : ''}
                 </div>
-                ${(hasDesc && isExpanded) ? `
-                    <div class="px-3 py-2 bg-white/90 dark:bg-[#1C1C1E]/90 border-t border-gray-200/60 dark:border-gray-800 text-[11px] text-gray-600 dark:text-gray-300 whitespace-pre-line leading-relaxed">
-                        ${escapeHtmlAttr(it.description)}
+                ${(isExpandable && isExpanded) ? `
+                    <div class="px-3 py-2 bg-white/90 dark:bg-[#1C1C1E]/90 border-t border-gray-200/60 dark:border-gray-800 text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
+                        ${hasDesc ? `<div class="whitespace-pre-line">${escapeHtmlAttr(it.description)}</div>` : ''}
+                        ${inlineImagesHtml}
                     </div>
                 ` : ''}
             </div>
@@ -7285,6 +7360,26 @@ function renderMysteryModalPassTab() {
         const isExpanded = mysteryShopperState.expandedItems.has(it.id);
         const safeItemId = String(it.id).replace(/'/g, "\\'");
         const hasDesc = Boolean(String(it.description || '').trim());
+        const itemImages = Array.isArray(it.images) ? it.images.filter(Boolean) : [];
+        const hasImages = itemImages.length > 0;
+        const isExpandable = hasDesc || hasImages;
+
+        const imagesGridHtml = hasImages ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 ${hasDesc ? 'mt-3 pt-2.5 border-t border-purple-200/50 dark:border-gray-800' : ''}">
+                ${itemImages.map((imgSrc, imgIdx) => `
+                    <div class="group relative rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1C1C1E] shadow-2xs">
+                        <img src="${escapeHtmlAttr(imgSrc)}" alt="Ілюстрація #${imgIdx + 1}"
+                            onclick="event.stopPropagation(); window.openMysteryImageLightbox(this.src)"
+                            class="w-full max-h-56 object-contain bg-black/5 dark:bg-black/40 cursor-zoom-in transition-transform duration-200 group-hover:scale-[1.01]">
+                        <div onclick="event.stopPropagation(); window.openMysteryImageLightbox('${escapeHtmlAttr(imgSrc)}')"
+                            class="px-2 py-1 text-[10px] font-bold text-gray-500 dark:text-gray-400 flex items-center justify-between cursor-pointer hover:text-purple-600">
+                            <span>🖼️ Фото #${imgIdx + 1}</span>
+                            <span>🔍 Збільшити</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        ` : '';
 
         return `
             <div class="rounded-2xl border transition-all overflow-hidden ${isChecked
@@ -7306,8 +7401,15 @@ function renderMysteryModalPassTab() {
                             ${isChecked ? '✓' : ''}
                         </button>
                         <div class="min-w-0 flex-1">
-                            <div class="text-xs sm:text-sm font-extrabold ${isChecked ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'} leading-snug">
-                                ${escapeHtmlAttr(it.title)}
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs sm:text-sm font-extrabold ${isChecked ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'} leading-snug">
+                                    ${escapeHtmlAttr(it.title)}
+                                </span>
+                                ${hasImages ? `
+                                    <span class="px-2 py-0.5 rounded-lg bg-indigo-100/90 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold">
+                                        🖼️ ${itemImages.length} фото
+                                    </span>
+                                ` : ''}
                             </div>
                             ${(!isExpanded && hasDesc) ? `
                                 <div class="text-[11px] text-gray-400 dark:text-gray-500 truncate mt-0.5">
@@ -7318,7 +7420,7 @@ function renderMysteryModalPassTab() {
                     </div>
 
                     <div class="flex items-center gap-2 shrink-0">
-                        ${hasDesc ? `
+                        ${isExpandable ? `
                             <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition-colors ${isExpanded
                                 ? 'bg-purple-600 text-white'
                                 : 'bg-purple-100/80 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300'}">
@@ -7328,13 +7430,14 @@ function renderMysteryModalPassTab() {
                     </div>
                 </div>
 
-                <!-- Розгорнутий опис пункту анкети -->
-                ${(hasDesc && isExpanded) ? `
-                    <div class="px-4 py-3.5 bg-purple-50/40 dark:bg-[#1A1A1D] border-t border-purple-100 dark:border-gray-800 text-xs sm:text-sm text-gray-700 dark:text-gray-200 whitespace-pre-line leading-relaxed">
+                <!-- Розгорнутий опис та картинки пункту анкети -->
+                ${(isExpandable && isExpanded) ? `
+                    <div class="px-4 py-3.5 bg-purple-50/40 dark:bg-[#1A1A1D] border-t border-purple-100 dark:border-gray-800 text-xs sm:text-sm text-gray-700 dark:text-gray-200 leading-relaxed">
                         <div class="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 mb-1">
                             📌 Опис та стандарти пункту:
                         </div>
-                        ${escapeHtmlAttr(it.description)}
+                        ${hasDesc ? `<div class="whitespace-pre-line">${escapeHtmlAttr(it.description)}</div>` : ''}
+                        ${imagesGridHtml}
                     </div>
                 ` : ''}
             </div>
@@ -7359,7 +7462,7 @@ function renderMysteryModalEditTab() {
                 title: 'Нова анкета Таємного покупця',
                 icon: '🕵️',
                 items: [
-                    { id: `ms_item_${Date.now()}_1`, title: '1. Привітання з клієнтом', description: 'Привітатися з усмішкою та встановити зоровий контакт.' }
+                    { id: `ms_item_${Date.now()}_1`, title: '1. Привітання з клієнтом', description: 'Привітатися з усмішкою та встановити зоровий контакт.', images: [] }
                 ]
             }
         ];
@@ -7399,12 +7502,38 @@ function renderMysteryModalEditTab() {
         return;
     }
 
-    itemsList.innerHTML = items.map((it, idx) => `
+    itemsList.innerHTML = items.map((it, idx) => {
+        const itemImages = Array.isArray(it.images) ? it.images.filter(Boolean) : [];
+        const thumbsHtml = itemImages.length > 0 ? `
+            <div class="flex items-center gap-2 flex-wrap pt-1">
+                ${itemImages.map((imgSrc, imgIdx) => `
+                    <div class="relative group w-20 h-20 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#1C1C1E] shadow-2xs">
+                        <img src="${escapeHtmlAttr(imgSrc)}" alt="Фото #${imgIdx + 1}"
+                            onclick="window.openMysteryImageLightbox(this.src)"
+                            class="w-full h-full object-cover cursor-zoom-in">
+                        <button type="button" onclick="window.removeMysteryEditorItemImage(${idx}, ${imgIdx})"
+                            title="Видалити картинку"
+                            class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                            ✕
+                        </button>
+                    </div>
+                `).join('')}
+            </div>
+        ` : '';
+
+        return `
         <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#242427] border border-gray-200/80 dark:border-gray-800 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-                <span class="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-mono text-[10px] font-black">
-                    Пункт #${idx + 1}
-                </span>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-mono text-[10px] font-black">
+                        Пункт #${idx + 1}
+                    </span>
+                    <label class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-extrabold cursor-pointer transition-colors flex items-center gap-1">
+                        <span>📷 Додати картинку</span>
+                        <input type="file" accept="image/*" multiple class="hidden"
+                            onchange="window.handleMysteryItemImageSelect(event, ${idx})">
+                    </label>
+                </div>
                 <div class="flex items-center gap-1">
                     <button type="button" onclick="window.moveMysteryEditorItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
                         title="Перемістити вище"
@@ -7425,13 +7554,65 @@ function renderMysteryModalEditTab() {
             </div>
             <div>
                 <textarea rows="2"
-                    placeholder="Детальний опис / скрипт пункту (розгортається по натисканню на пункт)..."
+                    placeholder="Детальний опис / скрипт пункту (можна також вставити скріншот через Ctrl+V)..."
                     oninput="window.updateMysteryEditorItemField(${idx}, 'description', this.value)"
+                    onpaste="window.handleMysteryItemPaste(event, ${idx})"
                     class="w-full p-2 text-xs bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-purple-500 text-gray-700 dark:text-gray-200 resize-y">${escapeHtmlAttr(it.description)}</textarea>
             </div>
+            ${thumbsHtml}
         </div>
-    `).join('');
+        `;
+    }).join('');
 }
+
+window.handleMysteryItemImageSelect = async function (event, itemIdx) {
+    const files = Array.from(event.target?.files || []);
+    if (event.target) event.target.value = '';
+    if (files.length === 0) return;
+    await addCompressedImagesToMysteryEditorItem(itemIdx, files);
+};
+
+window.handleMysteryItemPaste = async function (event, itemIdx) {
+    const items = Array.from(event.clipboardData?.items || []);
+    const imageFiles = items
+        .filter(it => it.type && it.type.startsWith('image/'))
+        .map(it => it.getAsFile())
+        .filter(Boolean);
+    if (imageFiles.length === 0) return;
+    event.preventDefault();
+    await addCompressedImagesToMysteryEditorItem(itemIdx, imageFiles);
+};
+
+async function addCompressedImagesToMysteryEditorItem(itemIdx, files) {
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    const targetItem = activeForm?.items?.[itemIdx];
+    if (!targetItem) return;
+    if (!Array.isArray(targetItem.images)) targetItem.images = [];
+
+    for (const file of files) {
+        if (targetItem.images.length >= 8) {
+            showToast("Максимум 8 картинок до одного пункту", "warning");
+            break;
+        }
+        try {
+            const dataUrl = await compressMysteryImageFile(file);
+            targetItem.images.push(dataUrl);
+        } catch (err) {
+            showToast("Не вдалося обробити зображення", "error");
+        }
+    }
+    renderMysteryModalEditTab();
+    showToast("Картинку додано до пункту 🖼️", "success");
+}
+
+window.removeMysteryEditorItemImage = function (itemIdx, imgIdx) {
+    triggerHaptic('light');
+    const activeForm = mysteryShopperState.editorForms[mysteryShopperState.editorActiveIdx];
+    const targetItem = activeForm?.items?.[itemIdx];
+    if (!targetItem || !Array.isArray(targetItem.images)) return;
+    targetItem.images.splice(imgIdx, 1);
+    renderMysteryModalEditTab();
+};
 
 window.selectMysteryEditorForm = function (idx) {
     triggerHaptic();
@@ -7545,7 +7726,8 @@ window.saveMysteryShopperFormsFromModal = async function () {
                 .map((it, iIdx) => ({
                     id: it.id || `ms_item_${Date.now()}_${fIdx}_${iIdx}`,
                     title: String(it.title || '').trim(),
-                    description: String(it.description || '').trim()
+                    description: String(it.description || '').trim(),
+                    images: Array.isArray(it.images) ? it.images.filter(Boolean).slice(0, 8) : []
                 }))
         }));
 
